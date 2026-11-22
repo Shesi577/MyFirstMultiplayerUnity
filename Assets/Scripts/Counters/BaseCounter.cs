@@ -1,8 +1,11 @@
+using System;
 using UnityEngine;
 
 public class BaseCounter : MonoBehaviour, IKitchenObjectParent
 {
     [SerializeField] private Transform counterTopPoint;
+
+    public static EventHandler OnPickUp;
     private KitchenObject kitchenObject;
 
     public virtual void Interact(Player player)
@@ -17,6 +20,7 @@ public class BaseCounter : MonoBehaviour, IKitchenObjectParent
 
     public Transform GetKitchenObjectFollowTransform()
     {
+        OnPickUp?.Invoke(this, EventArgs.Empty);
         return counterTopPoint;
     }
 
@@ -33,6 +37,7 @@ public class BaseCounter : MonoBehaviour, IKitchenObjectParent
     public KitchenObject GetKitchenObject()
     {
         return kitchenObject;
+
     }
 
     public bool HasKitchenObject()

@@ -19,20 +19,13 @@ public class SoundManager : MonoBehaviour
         DeliveryManager.Instance.OnDeliveryFailed += DeliveryManager_OnDeliveryFailed;
         CuttingCounter.OnAnyCut += CuttingCounter_OnAnyCut;
         TrashCounter.OnAnyObjectTrashed += TrashCounter_OnAnyObjectTrashed;
-        Player.OnPickUp += Player_OnPickUp;
-        Player.OnFootstep += Player_OnFootstep;
+        BaseCounter.OnPickUp += BaseCounter_OnPickUp;
     }
 
-    private void Player_OnFootstep(object sender, EventArgs e)
+    private void BaseCounter_OnPickUp(object sender, EventArgs e)
     {
-        Player player = Player.Instance;
-        PlaySound(audioClipsSO.footsteps[UnityEngine.Random.Range(0, audioClipsSO.footsteps.Length)], player.transform.position);
-    }
-
-    private void Player_OnPickUp(object sender, EventArgs e)
-    {
-        Player player = Player.Instance;
-        PlaySound(audioClipsSO.pickUp[UnityEngine.Random.Range(0, audioClipsSO.pickUp.Length)], player.transform.position);
+        BaseCounter counter = sender as BaseCounter;
+        PlaySound(audioClipsSO.pickUp[UnityEngine.Random.Range(0, audioClipsSO.pickUp.Length)], counter.transform.position);
     }
 
     private void TrashCounter_OnAnyObjectTrashed(object sender, EventArgs e)
@@ -62,5 +55,10 @@ public class SoundManager : MonoBehaviour
     private void PlaySound(AudioClip audioClip, Vector3 position, float volume = 1)
     {
         AudioSource.PlayClipAtPoint(audioClip, position, volume);
+    }
+
+    public void PlayerFootstepsSound (Vector3 player, float volume)
+    {
+        PlaySound(audioClipsSO.footsteps[UnityEngine.Random.Range(0, audioClipsSO.deliverySuccess.Length)], player, volume);
     }
 }

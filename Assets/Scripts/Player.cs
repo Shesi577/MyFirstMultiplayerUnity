@@ -12,7 +12,6 @@ public class Player : MonoBehaviour, IKitchenObjectParent
     }
 
     public static EventHandler OnPickUp;
-    public static EventHandler OnFootstep;
 
     [SerializeField] private int moveSpeed = 7;
     [SerializeField] private GameInput gameInput;
@@ -43,6 +42,8 @@ public class Player : MonoBehaviour, IKitchenObjectParent
 
     private void GameInput_OnInteractAction(object sender, EventArgs e)
     {
+        if (!KitchenGameManager.Instance.IsGamePLaying()) return;
+
         if (selectedCounter != null)
         {
             selectedCounter.Interact(this);
@@ -51,6 +52,8 @@ public class Player : MonoBehaviour, IKitchenObjectParent
  
     private void GameInput_OnInteractAlternateAction(object sender, EventArgs e)
     {
+        if (!KitchenGameManager.Instance.IsGamePLaying()) return;
+
         if (selectedCounter != null)
         {
             selectedCounter.InteractAlternate(this);
@@ -121,10 +124,6 @@ public class Player : MonoBehaviour, IKitchenObjectParent
 
         isWalking = moveDir != Vector3.zero;
 
-        if (isWalking)
-        {
-            OnFootstep?.Invoke(this, EventArgs.Empty);
-        }
 
         float rotateSpeed = 10f;
         transform.forward = Vector3.Slerp(transform.forward, moveDir, Time.deltaTime * rotateSpeed);
