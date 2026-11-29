@@ -1,5 +1,6 @@
 using System;
 using UnityEngine;
+using UnityEngine.UI;
 
 public class StoveCounter : BaseCounter, IHasProgress
 {
@@ -117,11 +118,11 @@ public class StoveCounter : BaseCounter, IHasProgress
                     {
                         progressNormalized = fryingTimer / fryingRecipeSO.fryingTimerMax
                     });
-                }   
+                }
             }
             else
             {
-                
+
             }
         }
         else

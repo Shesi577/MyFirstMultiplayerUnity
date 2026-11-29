@@ -1,33 +1,32 @@
-using System;
+
 using UnityEngine;
 
 public class LookAtCamera : MonoBehaviour
 {
-    private enum Mode
+    [SerializeField] private bool invert;
+
+    private Camera mainCamera;
+
+    private void Start()
     {
-        LookAt,
-        LookAtInverted, 
-        CameraForward,
-        CameraForwardInverted,
+        mainCamera = Camera.main;
     }
-    [SerializeField] Mode mode;
-    void LateUpdate()
+
+    private void LateUpdate()
     {
-        switch (mode)
+        if (mainCamera == null)
         {
-            case Mode.LookAt:
-                transform.LookAt(Camera.main.transform);
-                break;
-            case Mode.LookAtInverted:
-                Vector3 dirFromCamera = transform.position - Camera.main.transform.position;
-                transform.LookAt(transform.position + dirFromCamera);
-                break;
-            case Mode.CameraForward:
-                transform.forward = Camera.main.transform.forward;
-                break;
-            case Mode.CameraForwardInverted:
-                transform.forward = -Camera.main.transform.forward;
-                break;
+            mainCamera = Camera.main;
+            if (mainCamera == null) return;
         }
+
+        Vector3 direction = transform.position - mainCamera.transform.position;
+
+        if (invert)
+        {
+            direction = -direction;
+        }
+
+        transform.rotation = Quaternion.LookRotation(direction, Vector3.up);
     }
 }

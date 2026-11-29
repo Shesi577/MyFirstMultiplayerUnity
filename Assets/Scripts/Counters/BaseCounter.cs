@@ -6,16 +6,20 @@ public class BaseCounter : MonoBehaviour, IKitchenObjectParent
     [SerializeField] private Transform counterTopPoint;
 
     public static EventHandler OnPickUp;
+    public static void ResetStaticData()
+    {
+        OnPickUp = null;
+    }
     private KitchenObject kitchenObject;
 
     public virtual void Interact(Player player)
     {
-        Debug.LogError("BaseCounter.Interact()");
+
     }
 
     public virtual void InteractAlternate(Player player)
     {
-        Debug.LogError("BaseCounter.InteractAlternate()");
+
     }
 
     public Transform GetKitchenObjectFollowTransform()
