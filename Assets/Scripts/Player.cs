@@ -1,5 +1,4 @@
 using System;
-using Unity.VisualScripting;
 using UnityEngine;
 
 public class Player : MonoBehaviour, IKitchenObjectParent
@@ -17,7 +16,6 @@ public class Player : MonoBehaviour, IKitchenObjectParent
     [SerializeField] private GameInput gameInput;
     [SerializeField] private LayerMask countersLayerMask;
 
-    private bool canMove;
     private Vector3 lastInteractDir;
     private BaseCounter selectedCounter;
     private bool isWalking = false;
@@ -32,6 +30,7 @@ public class Player : MonoBehaviour, IKitchenObjectParent
         }
 
         Instance = this;
+        gameObject.AddComponent<CounterManagementUI>();
     }
 
     private void Start()
@@ -42,7 +41,7 @@ public class Player : MonoBehaviour, IKitchenObjectParent
 
     private void GameInput_OnInteractAction(object sender, EventArgs e)
     {
-        if (!KitchenGameManager.Instance.IsGamePLaying()) return;
+        if (!KitchenGameManager.Instance.IsGamePLaying() || CounterManagementUI.IsOpen) return;
 
         if (selectedCounter != null)
         {
@@ -52,7 +51,7 @@ public class Player : MonoBehaviour, IKitchenObjectParent
  
     private void GameInput_OnInteractAlternateAction(object sender, EventArgs e)
     {
-        if (!KitchenGameManager.Instance.IsGamePLaying()) return;
+        if (!KitchenGameManager.Instance.IsGamePLaying() || CounterManagementUI.IsOpen) return;
 
         if (selectedCounter != null)
         {
@@ -62,6 +61,11 @@ public class Player : MonoBehaviour, IKitchenObjectParent
 
     private void Update()
     {
+        if (CounterManagementUI.IsOpen)
+        {
+            isWalking = false;
+            return;
+        }
         HandleMovement();
         HandleInteractions();
     }   
@@ -76,6 +80,12 @@ public class Player : MonoBehaviour, IKitchenObjectParent
         Vector2 inputVector = gameInput.GetMovementVectorNormalized();
 
         Vector3 moveDir = new Vector3(inputVector.x, 0f, inputVector.y);
+
+        if (moveDir == Vector3.zero)
+        {
+            isWalking = false;
+            return;
+        }
 
         float moveDistance = moveSpeed * Time.deltaTime;
         float playerRadius = .7f;
@@ -122,7 +132,7 @@ public class Player : MonoBehaviour, IKitchenObjectParent
             transform.position += moveDir * moveDistance;
         }
 
-        isWalking = moveDir != Vector3.zero;
+        isWalking = canMove && moveDir != Vector3.zero;
 
 
         float rotateSpeed = 10f;
@@ -143,7 +153,7 @@ public class Player : MonoBehaviour, IKitchenObjectParent
         float interactDistance = 1f;
         if (Physics.Raycast(transform.position, lastInteractDir, out RaycastHit raycastHit, interactDistance, countersLayerMask))
         {
-            if (raycastHit.transform.TryGetComponent(out BaseCounter baseCounter))
+            if (raycastHit.transform.GetComponentInParent<BaseCounter>() is BaseCounter baseCounter)
             {
                 if (baseCounter != selectedCounter)
                 {
@@ -151,16 +161,27 @@ public class Player : MonoBehaviour, IKitchenObjectParent
                 }
             } else { 
                 SetSelectedCounter(null);
-                Debug.Log(raycastHit.transform);
             }
         } else { 
             SetSelectedCounter(null);
-            Debug.Log(raycastHit.transform);
         }
+    }
+
+    public BaseCounter GetSelectedCounter() => selectedCounter;
+
+    private void OnDestroy()
+    {
+        if (gameInput != null)
+        {
+            gameInput.OnInteractAction -= GameInput_OnInteractAction;
+            gameInput.OnInteractAlternateAction -= GameInput_OnInteractAlternateAction;
+        }
+        if (Instance == this) Instance = null;
     }
 
     private void SetSelectedCounter(BaseCounter selectedCounter)
     {
+        if (this.selectedCounter == selectedCounter) return;
         this.selectedCounter = selectedCounter;
         OnSelectedCounterChanged?.Invoke(this, new OnSelectedCounterChangedEventArgs
         {
