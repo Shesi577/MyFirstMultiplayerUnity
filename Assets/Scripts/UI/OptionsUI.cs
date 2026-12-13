@@ -4,14 +4,25 @@ using TMPro;
 using System;
 
 public class OptionsUI : MonoBehaviour
-{ 
+{
     public static OptionsUI Instance { get; private set; }
 
-    [SerializeField] private Button closeButton;
+    [Header("Tabs")]
+    [SerializeField] private Button audioTabButton;
+    [SerializeField] private Button otherTabButton;
+    [SerializeField] private GameObject audioPanel;
+    [SerializeField] private GameObject otherPanel;
+    [SerializeField] private Color tabActiveColor = Color.white;
+    [SerializeField] private Color tabInactiveColor = new Color(0.6f, 0.6f, 0.6f);
+
+    [Header("Audio")]
     [SerializeField] private Slider soundSlider;
     [SerializeField] private Slider musicSlider;
     [SerializeField] private TextMeshProUGUI soundText;
     [SerializeField] private TextMeshProUGUI musicText;
+
+    [Header("Other / Keybindings")]
+    [SerializeField] private Button closeButton;
     [SerializeField] private Button moveUpButton;
     [SerializeField] private Button moveDownButton;
     [SerializeField] private Button moveRightButton;
@@ -31,10 +42,17 @@ public class OptionsUI : MonoBehaviour
 
     private Action onCloseButtonAction;
 
+    private enum TabType { Audio, Other }
+
     private void Awake()
     {
         Instance = this;
 
+        // Вкладки
+        audioTabButton.onClick.AddListener(() => ShowTab(TabType.Audio));
+        otherTabButton.onClick.AddListener(() => ShowTab(TabType.Other));
+
+        // Other / Keybindings
         closeButton.onClick.AddListener(() =>
         {
             Hide();
@@ -53,38 +71,46 @@ public class OptionsUI : MonoBehaviour
 
     private void Start()
     {
-
         soundSlider.value = 5;
         musicSlider.value = 5;
 
         SetupSliders();
         UpdateVisual();
+        ShowTab(TabType.Audio); // при открытии сразу Audio
         Hide();
         HidePressToRebindKey();
     }
 
-    public void Show(Action onCloseButtonAction)
+    // ======================== TABS ========================
+    private void ShowTab(TabType tab)
     {
-        this.onCloseButtonAction = onCloseButtonAction;
+        audioPanel.SetActive(tab == TabType.Audio);
+        otherPanel.SetActive(tab == TabType.Other);
 
-        gameObject.SetActive(true);
+        SetTabColor(audioTabButton, tab == TabType.Audio);
+        SetTabColor(otherTabButton, tab == TabType.Other);
     }
-    private void Hide()
+
+    private void SetTabColor(Button button, bool active)
     {
-        gameObject.SetActive(false);
-        
+        if (button == null) return;
+        var colors = button.colors;
+        colors.normalColor = active ? tabActiveColor : tabInactiveColor;
+        button.colors = colors;
     }
+
+    // ======================== AUDIO ========================
     private void SetupSliders()
     {
         soundSlider.onValueChanged.AddListener(_ => UpdateVisual());
         musicSlider.onValueChanged.AddListener(_ => UpdateVisual());
     }
 
+    // ======================== VISUAL ========================
     public void UpdateVisual()
     {
-
-        soundText.text = $"Sound volume: {soundSlider.value.ToString()}";
-        musicText.text = $"Sound volume: {musicSlider.value.ToString()}";
+        soundText.text = $"Sound volume: {soundSlider.value}";
+        musicText.text = $"Music volume: {musicSlider.value}";
 
         moveUpText.text = GameInput.Instance.GetBindingText(GameInput.Binding.Move_Up);
         moveDownText.text = GameInput.Instance.GetBindingText(GameInput.Binding.Move_Down);
@@ -95,6 +121,20 @@ public class OptionsUI : MonoBehaviour
         pauseText.text = GameInput.Instance.GetBindingText(GameInput.Binding.Pause);
     }
 
+    // ======================== SHOW / HIDE ========================
+    public void Show(Action onCloseButtonAction)
+    {
+        this.onCloseButtonAction = onCloseButtonAction;
+        ShowTab(TabType.Audio); // при открытии всегда Audio
+        gameObject.SetActive(true);
+    }
+
+    private void Hide()
+    {
+        gameObject.SetActive(false);
+    }
+
+    // ======================== KEYBINDING ========================
     private void RebindBinding(GameInput.Binding binding)
     {
         ShowPressToRebindKey();
@@ -109,9 +149,9 @@ public class OptionsUI : MonoBehaviour
     {
         pressToRebindKeyTransform.gameObject.SetActive(true);
     }
+
     private void HidePressToRebindKey()
     {
         pressToRebindKeyTransform.gameObject.SetActive(false);
     }
 }
-
