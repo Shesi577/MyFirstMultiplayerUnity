@@ -28,7 +28,12 @@ public class KitchenGameManager : MonoBehaviour
 
     private void Awake()
     {
+        // Every round is a little longer, so the rising targets stay fair.
+        gamePlayingTimerMax = KitchenProgress.ShiftSeconds;
         gamePlayingTimer = gamePlayingTimerMax;
+
+        KitchenProgress.ResetScore();
+
         Instance = this;
         state = State.WaitingToStart;
     }
@@ -68,6 +73,8 @@ public class KitchenGameManager : MonoBehaviour
                 if (gamePlayingTimer < 0f)
                 {
                     state = State.GameOver;
+                    // Bank the result before the UI reacts, so the card reads the finished round.
+                    KitchenProgress.FinishRound();
                     OnStateChanged?.Invoke(this, EventArgs.Empty);
                 }
                 break;
@@ -90,6 +97,11 @@ public class KitchenGameManager : MonoBehaviour
     public float GetCountdownToStartTimer()
     {
         return countdownToStartTimer;
+    }
+
+    public float GetGamePlayingTimerMax()
+    {
+        return gamePlayingTimerMax;
     }
 
     public float GetGamePlayingTimerNormalized()
