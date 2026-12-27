@@ -16,7 +16,8 @@ using UnityEngine.UI;
 /// The panel is a floating window: drag its title bar to move it and drag the grip in the
 /// bottom right corner to scale it. The position and the size are remembered in PlayerPrefs,
 /// so the window stays where the player put it and never covers the counters by accident.
-/// Opening the screen tilts the camera into a straight top down view of the kitchen,
+/// Opening the screen tilts the camera into a top down view of the kitchen (arrow keys
+/// rotate it, click selects a counter, holding the mouse button drags it around),
 /// closing it flies the camera back to the gameplay angle.
 /// </summary>
 public class CounterManagementUI : MonoBehaviour
@@ -45,6 +46,10 @@ public class CounterManagementUI : MonoBehaviour
     private const float TopViewMinHeight = 10f;
     private const float TopViewMaxHeight = 70f;
     private const float TopViewPlayerRange = 7f;
+    private const float TopViewYawStep = 90f;
+    private const float TopViewTiltStep = 15f;
+    private const float TopViewMaxTilt = 45f;
+    private const float DragStartThreshold = 0.05f;
 
     private const string PanelXKey = "CounterManagement.PanelX";
     private const string PanelYKey = "CounterManagement.PanelY";
@@ -127,6 +132,13 @@ public class CounterManagementUI : MonoBehaviour
     private Quaternion cameraToRotation;
     private Vector3 cameraDefaultPosition;
     private Quaternion cameraDefaultRotation;
+    private float topViewYaw;
+    private float topViewTilt;
+
+    private BaseCounter draggedCounter;
+    private Vector3 draggedOrigin;
+    private Vector3 dragOffset;
+    private bool draggedMoved;
 
     private GameObject canvasRoot;
     private GameObject hudRoot;
@@ -266,16 +278,181 @@ public class CounterManagementUI : MonoBehaviour
             SetPanelVisible(!panelOpen);
         }
 
-        if (panelOpen) HandleWorldSelection();
+        if (!panelOpen) return;
+
+        HandleViewKeys();
+        HandleWorldPointer();
     }
 
-    private void HandleWorldSelection()
+    /// <summary>Left/right rotates the top down view, up/down changes how steep it is.</summary>
+    private void HandleViewKeys()
     {
-        if (Mouse.current == null || !Mouse.current.leftButton.wasPressedThisFrame) return;
+        Keyboard keyboard = Keyboard.current;
+        if (keyboard == null) return;
+
+        bool changed = false;
+
+        if (keyboard.leftArrowKey.wasPressedThisFrame)
+        {
+            topViewYaw -= TopViewYawStep;
+            changed = true;
+        }
+
+        if (keyboard.rightArrowKey.wasPressedThisFrame)
+        {
+            topViewYaw += TopViewYawStep;
+            changed = true;
+        }
+
+        if (keyboard.upArrowKey.wasPressedThisFrame)
+        {
+            topViewTilt = Mathf.Max(0f, topViewTilt - TopViewTiltStep);
+            changed = true;
+        }
+
+        if (keyboard.downArrowKey.wasPressedThisFrame)
+        {
+            topViewTilt = Mathf.Min(TopViewMaxTilt, topViewTilt + TopViewTiltStep);
+            changed = true;
+        }
+
+        if (!changed) return;
+
+        topViewYaw = Mathf.Repeat(topViewYaw, 360f);
+        EnterTopView();
+    }
+
+    /// <summary>Click selects a counter, holding the button drags it around the kitchen.</summary>
+    private void HandleWorldPointer()
+    {
+        if (Mouse.current == null) return;
+
+        if (draggedCounter != null)
+        {
+            if (Mouse.current.leftButton.isPressed) UpdateDrag();
+            else FinishDrag();
+            return;
+        }
+
+        if (!Mouse.current.leftButton.wasPressedThisFrame) return;
         if (EventSystem.current != null && EventSystem.current.IsPointerOverGameObject()) return;
 
         BaseCounter counter = PickCounterUnderPointer();
-        if (counter != null) SelectCounter(counter);
+        if (counter == null) return;
+
+        SelectCounter(counter);
+        BeginDrag(counter);
+    }
+
+    private void BeginDrag(BaseCounter counter)
+    {
+        Vector3 worldPosition = counter.transform.position;
+        if (!TryGetGroundPoint(worldPosition.y, out Vector3 point)) return;
+
+        draggedCounter = counter;
+        draggedOrigin = worldPosition;
+        draggedMoved = false;
+        dragOffset = worldPosition - point;
+        dragOffset.y = 0f;
+    }
+
+    private void UpdateDrag()
+    {
+        if (draggedCounter == null) return;
+
+        Vector3 current = draggedCounter.transform.position;
+        if (!TryGetGroundPoint(current.y, out Vector3 point)) return;
+
+        Vector3 position = point + dragOffset;
+        position.y = current.y;
+
+        if ((position - draggedOrigin).sqrMagnitude > DragStartThreshold * DragStartThreshold) draggedMoved = true;
+
+        draggedCounter.transform.position = position;
+        Physics.SyncTransforms();
+    }
+
+    private void FinishDrag()
+    {
+        if (draggedCounter == null) return;
+
+        BaseCounter counter = draggedCounter;
+        Vector3 origin = draggedOrigin;
+        bool moved = draggedMoved;
+
+        draggedCounter = null;
+        draggedMoved = false;
+
+        if (!moved)
+        {
+            counter.transform.position = origin;
+            Physics.SyncTransforms();
+            return;
+        }
+
+        Vector3 current = counter.transform.position;
+        Vector3 baseCell = new Vector3(SnapToGrid(current.x), current.y, SnapToGrid(current.z));
+
+        Vector3 spot = baseCell;
+        bool placed = false;
+
+        // Snap to the nearest free grid cell, starting with the cell under the cursor.
+        for (int ring = 0; ring <= 2 && !placed; ring++)
+        {
+            for (int x = -ring; x <= ring && !placed; x++)
+            {
+                for (int z = -ring; z <= ring && !placed; z++)
+                {
+                    if (Mathf.Max(Mathf.Abs(x), Mathf.Abs(z)) != ring) continue;
+
+                    Vector3 candidate = baseCell + new Vector3(x * gridStep, 0f, z * gridStep);
+                    if (!CanCounterStayAt(counter, candidate)) continue;
+
+                    spot = candidate;
+                    placed = true;
+                }
+            }
+        }
+
+        if (!placed)
+        {
+            counter.transform.position = origin;
+            Physics.SyncTransforms();
+            SetStatus("NO FREE SPACE", true);
+            return;
+        }
+
+        counter.transform.position = spot;
+        Physics.SyncTransforms();
+    }
+
+    private bool CanCounterStayAt(BaseCounter counter, Vector3 position)
+    {
+        if (counter == null) return false;
+        if (!TryGetBounds(counter, out Bounds bounds)) return false;
+
+        Vector3 boxBase = new Vector3(position.x, bounds.min.y, position.z);
+        return CanPlaceAt(boxBase, bounds.size, counter.transform.position.y, counter.transform);
+    }
+
+    private float SnapToGrid(float value)
+    {
+        return Mathf.Round(value / gridStep) * gridStep;
+    }
+
+    private bool TryGetGroundPoint(float planeHeight, out Vector3 point)
+    {
+        point = Vector3.zero;
+
+        Camera gameCamera = Camera.main;
+        if (gameCamera == null || Mouse.current == null) return false;
+
+        Ray ray = gameCamera.ScreenPointToRay(Mouse.current.position.ReadValue());
+        Plane plane = new Plane(Vector3.up, new Vector3(0f, planeHeight, 0f));
+        if (!plane.Raycast(ray, out float enter)) return false;
+
+        point = ray.GetPoint(enter);
+        return true;
     }
 
     private BaseCounter PickCounterUnderPointer()
@@ -367,11 +544,29 @@ public class CounterManagementUI : MonoBehaviour
         if (visible)
         {
             RefreshInterface();
+            ResetTopView();
             EnterTopView();
         }
         else
         {
+            CancelDrag();
             ExitTopView();
+        }
+    }
+
+    /// <summary>Drops the current drag and puts the counter back where it was picked up.</summary>
+    private void CancelDrag()
+    {
+        if (draggedCounter == null) return;
+
+        BaseCounter counter = draggedCounter;
+        draggedCounter = null;
+        draggedMoved = false;
+
+        if (counter != null)
+        {
+            counter.transform.position = draggedOrigin;
+            Physics.SyncTransforms();
         }
     }
 
@@ -861,10 +1056,10 @@ public class CounterManagementUI : MonoBehaviour
         float padX = (696f - (padButton * 3f + padGap * 2f)) * 0.5f;
         float padY = 128f;
 
-        CreateArrowButton(selectedCard, "MoveForward", padX + padButton + padGap, padY, padButton, 0f, Vector3.forward);
-        CreateArrowButton(selectedCard, "MoveLeft", padX, padY + padButton + padGap, padButton, 90f, Vector3.left);
-        CreateArrowButton(selectedCard, "MoveRight", padX + (padButton + padGap) * 2f, padY + padButton + padGap, padButton, -90f, Vector3.right);
-        CreateArrowButton(selectedCard, "MoveBack", padX + padButton + padGap, padY + (padButton + padGap) * 2f, padButton, 180f, Vector3.back);
+        CreateArrowButton(selectedCard, "MoveForward", padX + padButton + padGap, padY, padButton, 0f, 0);
+        CreateArrowButton(selectedCard, "MoveLeft", padX, padY + padButton + padGap, padButton, 90f, 1);
+        CreateArrowButton(selectedCard, "MoveRight", padX + (padButton + padGap) * 2f, padY + padButton + padGap, padButton, -90f, 2);
+        CreateArrowButton(selectedCard, "MoveBack", padX + padButton + padGap, padY + (padButton + padGap) * 2f, padButton, 180f, 3);
 
         // ---- shop
         RectTransform shopCard = CreateRect("ShopCard", panel);
@@ -919,7 +1114,7 @@ public class CounterManagementUI : MonoBehaviour
         cameraDefaultCaptured = true;
     }
 
-    /// <summary>Flies the camera to a straight top down view of the kitchen.</summary>
+    /// <summary>Flies the camera to a top down view of the kitchen (arrow keys rotate it).</summary>
     private void EnterTopView()
     {
         if (worldCamera == null) worldCamera = Camera.main;
@@ -938,16 +1133,35 @@ public class CounterManagementUI : MonoBehaviour
             bounds = new Bounds(new Vector3(3.2f, 0f, -5.4f), new Vector3(11f, 1f, 12f));
         }
 
-        float halfDepth = Mathf.Max(2f, bounds.extents.z) * TopViewPadding;
-        float halfWidth = Mathf.Max(2f, bounds.extents.x) * TopViewPadding;
-        float height = Mathf.Max(halfDepth / tanHalf, halfWidth / (tanHalf * aspect));
-        height = Mathf.Clamp(height, TopViewMinHeight, TopViewMaxHeight);
+        float yawRad = topViewYaw * Mathf.Deg2Rad;
+        float pitchRad = (90f - topViewTilt) * Mathf.Deg2Rad;
+
+        // Screen axes on the ground, so the framing also works for a rotated view.
+        Vector3 right = new Vector3(Mathf.Cos(yawRad), 0f, -Mathf.Sin(yawRad));
+        Vector3 forward = new Vector3(Mathf.Sin(yawRad), 0f, Mathf.Cos(yawRad));
+
+        float extentRight = Mathf.Abs(right.x) * bounds.extents.x + Mathf.Abs(right.z) * bounds.extents.z;
+        float extentForward = Mathf.Abs(forward.x) * bounds.extents.x + Mathf.Abs(forward.z) * bounds.extents.z;
+
+        float depthScale = Mathf.Max(0.35f, Mathf.Sin(pitchRad));
+        float distanceForDepth = Mathf.Max(2f, extentForward) * TopViewPadding * depthScale / tanHalf;
+        float distanceForWidth = Mathf.Max(2f, extentRight) * TopViewPadding / (tanHalf * aspect);
+        float distance = Mathf.Clamp(Mathf.Max(distanceForDepth, distanceForWidth), TopViewMinHeight, TopViewMaxHeight);
 
         // Push the kitchen to the free part of the screen so the window does not hide it.
-        float horizontalShift = ComputeFreeAreaShift(height, tanHalf);
-        Vector3 target = new Vector3(bounds.center.x - horizontalShift, height, bounds.center.z);
+        float horizontalShift = ComputeFreeAreaShift(distance, tanHalf);
+        Vector3 target = bounds.center - right * horizontalShift;
 
-        StartCameraMove(target, Quaternion.Euler(90f, 0f, 0f));
+        Quaternion rotation = Quaternion.Euler(90f - topViewTilt, topViewYaw, 0f);
+        Vector3 position = target - rotation * Vector3.forward * distance;
+
+        StartCameraMove(position, rotation);
+    }
+
+    private void ResetTopView()
+    {
+        topViewYaw = 0f;
+        topViewTilt = 0f;
     }
 
     private void ExitTopView()
@@ -1015,7 +1229,7 @@ public class CounterManagementUI : MonoBehaviour
     /// World space shift that moves the kitchen away from the window, so the counters appear
     /// in the free part of the screen instead of behind the panel.
     /// </summary>
-    private float ComputeFreeAreaShift(float height, float tanHalf)
+    private float ComputeFreeAreaShift(float distance, float tanHalf)
     {
         RectTransform canvasRect = canvas != null ? canvas.transform as RectTransform : null;
         if (canvasRect == null || panelRect == null) return 0f;
@@ -1035,7 +1249,7 @@ public class CounterManagementUI : MonoBehaviour
         if (Mathf.Abs(offsetUnits) < 1f) return 0f;
 
         float aspect = Mathf.Max(0.5f, worldCamera != null ? worldCamera.aspect : 16f / 9f);
-        float worldPerUnit = (2f * height * tanHalf * aspect) / canvasWidth;
+        float worldPerUnit = (2f * distance * tanHalf * aspect) / canvasWidth;
         return offsetUnits * worldPerUnit;
     }
 
@@ -1193,15 +1407,52 @@ public class CounterManagementUI : MonoBehaviour
         AddText(restartLabel, "RESTART", 46f, TextOnAccent, TextAlignmentOptions.Center, true);
     }
 
-    private void CreateArrowButton(Transform parent, string name, float x, float y, float size, float rotation, Vector3 direction)
+    private void CreateArrowButton(Transform parent, string name, float x, float y, float size, float rotation, int direction)
     {
         RectTransform rect = CreateRect(name, parent);
         SetTopLeft(rect, x, y, size, size);
 
-        Button button = MakeButton(rect, darkButtonSprite, ButtonColors(), () => MoveSelected(direction));
+        Button button = MakeButton(rect, darkButtonSprite, ButtonColors(), () => MoveSelected(ArrowDirection(direction)));
         moveButtons.Add(button);
 
         AddTriangle(rect, size, rotation);
+    }
+
+    /// <summary>
+    /// Directions of the move pad follow the camera, so the arrows always match the screen
+    /// even after the view has been rotated with the arrow keys.
+    /// 0 = up, 1 = left, 2 = right, 3 = down.
+    /// </summary>
+    private Vector3 ArrowDirection(int index)
+    {
+        Vector3 forward = ScreenForwardDirection();
+        Vector3 right = ScreenRightDirection();
+
+        switch (index)
+        {
+            case 0: return forward;
+            case 1: return -right;
+            case 2: return right;
+            default: return -forward;
+        }
+    }
+
+    private Vector3 ScreenForwardDirection()
+    {
+        if (worldCamera == null) return Vector3.forward;
+
+        Vector3 up = worldCamera.transform.up;
+        up.y = 0f;
+        return up.sqrMagnitude < 0.0001f ? Vector3.forward : up.normalized;
+    }
+
+    private Vector3 ScreenRightDirection()
+    {
+        if (worldCamera == null) return Vector3.right;
+
+        Vector3 right = worldCamera.transform.right;
+        right.y = 0f;
+        return right.sqrMagnitude < 0.0001f ? Vector3.right : right.normalized;
     }
 
     private void AddTriangle(RectTransform parent, float buttonSize, float rotation)
