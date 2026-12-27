@@ -25,6 +25,12 @@ public static class PlayerCosmetics
     private static readonly Color ToqueBand = new Color32(46, 53, 100, 255);
     private static readonly Color PackTeal = new Color32(72, 172, 176, 255);
     private static readonly Color BadgeGold = new Color32(255, 179, 64, 255);
+    private static readonly Color ToquePleat = new Color32(226, 222, 212, 255);
+    private static readonly Color CapDark = new Color32(46, 84, 156, 255);
+    private static readonly Color BeanieDark = new Color32(168, 66, 26, 255);
+    private static readonly Color LensGlass = new Color32(36, 44, 70, 255);
+    private static readonly Color ApronTrim = new Color32(88, 108, 172, 255);
+    private static readonly Color StrapInk = new Color32(38, 44, 52, 255);
 
     /// <summary>True for any renderer that belongs to the generated cosmetics.</summary>
     public static bool IsCosmetic(Transform transform)
@@ -68,31 +74,49 @@ public static class PlayerCosmetics
     }
 
     // ------------------------------------------------------------------ hats
+    // All sizes are multiples of the head diameter u, so the gear scales with the model.
+    // The head sphere has a radius of u * 0.5 and its surface sits at y = u * 0.5 on top.
 
     private static void BuildHat(Transform parent, int index, float u)
     {
         switch (index)
         {
-            // Chef hat: a straight band with a puffy crown, the classic toque.
+            // Chef hat: navy band, piping, a crown and a ring of folded puffs on top.
             case 1:
-                // Navy band so the white crown still reads on a cream coloured chef.
-                Part(parent, PrimitiveType.Cylinder, "Hat_Band", new Vector3(0f, u * 0.44f, 0f), new Vector3(u * 1.02f, u * 0.13f, u * 1.02f), ToqueBand);
-                Part(parent, PrimitiveType.Sphere, "Hat_Crown", new Vector3(0f, u * 0.66f, 0f), new Vector3(u * 1.26f, u * 0.86f, u * 1.26f), ToqueWhite);
-                Part(parent, PrimitiveType.Sphere, "Hat_Puff", new Vector3(u * 0.22f, u * 0.78f, u * 0.1f), new Vector3(u * 0.5f, u * 0.44f, u * 0.5f), ToqueWhite);
-                Part(parent, PrimitiveType.Sphere, "Hat_Puff", new Vector3(-u * 0.24f, u * 0.76f, -u * 0.08f), new Vector3(u * 0.46f, u * 0.42f, u * 0.46f), ToqueWhite);
+                Part(parent, PrimitiveType.Cylinder, "Hat_Band", new Vector3(0f, u * 0.43f, 0f), new Vector3(u * 1.03f, u * 0.07f, u * 1.03f), ToqueBand);
+                Part(parent, PrimitiveType.Cylinder, "Hat_Piping", new Vector3(0f, u * 0.5f, 0f), new Vector3(u * 1.05f, u * 0.012f, u * 1.05f), ToqueWhite);
+                Part(parent, PrimitiveType.Sphere, "Hat_Crown", new Vector3(0f, u * 0.62f, 0f), new Vector3(u * 1.1f, u * 0.55f, u * 1.1f), ToqueWhite);
+
+                // A ring of overlapping puffs reads as the folds of the cloth from every side.
+                for (int i = 0; i < 6; i++)
+                {
+                    float angle = i * 60f;
+                    float rad = angle * Mathf.Deg2Rad;
+                    Vector3 offset = new Vector3(Mathf.Sin(rad) * u * 0.4f, u * 0.68f, Mathf.Cos(rad) * u * 0.4f);
+                    Color shade = i % 2 == 0 ? ToqueWhite : ToquePleat;
+                    Part(parent, PrimitiveType.Sphere, "Hat_Fold", offset, new Vector3(u * 0.5f, u * 0.44f, u * 0.5f), shade);
+                }
+
+                Part(parent, PrimitiveType.Sphere, "Hat_Puff", new Vector3(0f, u * 0.86f, 0f), new Vector3(u * 0.62f, u * 0.4f, u * 0.62f), ToqueWhite);
                 break;
 
-            // Cap: rounded crown with a peak over the face.
+            // Cap: dome with a seam, a peak over the face, a button on the crown and a strap.
             case 2:
-                Part(parent, PrimitiveType.Sphere, "Cap_Crown", new Vector3(0f, u * 0.52f, 0f), new Vector3(u * 1.12f, u * 0.66f, u * 1.12f), CapBlue);
-                Part(parent, PrimitiveType.Cube, "Cap_Peak", new Vector3(0f, u * 0.42f, u * 0.54f), new Vector3(u * 0.86f, u * 0.06f, u * 0.5f), CapBlue);
+                Part(parent, PrimitiveType.Sphere, "Cap_Dome", new Vector3(0f, u * 0.52f, 0f), new Vector3(u * 1.12f, u * 0.68f, u * 1.12f), CapBlue);
+                Part(parent, PrimitiveType.Cube, "Cap_Seam", new Vector3(0f, u * 0.62f, 0f), new Vector3(u * 0.06f, u * 0.24f, u * 1.1f), CapDark);
+                Part(parent, PrimitiveType.Cube, "Cap_Peak", new Vector3(0f, u * 0.4f, u * 0.52f), new Vector3(u * 0.9f, u * 0.06f, u * 0.52f), CapDark);
+                Part(parent, PrimitiveType.Sphere, "Cap_Button", new Vector3(0f, u * 0.86f, 0f), new Vector3(u * 0.12f, u * 0.09f, u * 0.12f), CapDark);
+                Part(parent, PrimitiveType.Cube, "Cap_Buckle", new Vector3(0f, u * 0.46f, -u * 0.54f), new Vector3(u * 0.3f, u * 0.06f, u * 0.05f), ToqueWhite);
                 break;
 
-            // Beanie: snug cap with a rolled edge and a pom on top.
+            // Beanie: snug crown, rolled brim, two knit stripes and a pom on a short cord.
             case 3:
-                Part(parent, PrimitiveType.Sphere, "Beanie_Crown", new Vector3(0f, u * 0.46f, 0f), new Vector3(u * 1.08f, u * 0.78f, u * 1.08f), BeanieOrange);
-                Part(parent, PrimitiveType.Cylinder, "Beanie_Brim", new Vector3(0f, u * 0.3f, 0f), new Vector3(u * 1.1f, u * 0.07f, u * 1.1f), BeanieOrange);
-                Part(parent, PrimitiveType.Sphere, "Beanie_Pom", new Vector3(0f, u * 0.9f, 0f), new Vector3(u * 0.24f, u * 0.24f, u * 0.24f), ApronCream);
+                Part(parent, PrimitiveType.Sphere, "Beanie_Crown", new Vector3(0f, u * 0.46f, 0f), new Vector3(u * 1.08f, u * 0.8f, u * 1.08f), BeanieOrange);
+                Part(parent, PrimitiveType.Cylinder, "Beanie_Brim", new Vector3(0f, u * 0.29f, 0f), new Vector3(u * 1.12f, u * 0.08f, u * 1.12f), BeanieDark);
+                Part(parent, PrimitiveType.Cylinder, "Beanie_Stripe", new Vector3(0f, u * 0.52f, 0f), new Vector3(u * 1.07f, u * 0.016f, u * 1.07f), BeanieDark);
+                Part(parent, PrimitiveType.Cylinder, "Beanie_Stripe", new Vector3(0f, u * 0.66f, 0f), new Vector3(u * 0.98f, u * 0.014f, u * 0.98f), BeanieDark);
+                Part(parent, PrimitiveType.Cylinder, "Beanie_Cord", new Vector3(0f, u * 0.84f, 0f), new Vector3(u * 0.1f, u * 0.05f, u * 0.1f), BeanieDark);
+                Part(parent, PrimitiveType.Sphere, "Beanie_Pom", new Vector3(0f, u * 0.94f, 0f), new Vector3(u * 0.26f, u * 0.24f, u * 0.26f), ApronCream);
                 break;
         }
     }
@@ -105,24 +129,36 @@ public static class PlayerCosmetics
     {
         switch (index)
         {
-            // Glasses: two frames over the eyes and a thin bridge.
+            // Glasses: violet frames with darker lenses, a bridge and arms along the head.
             case 1:
-                Part(parent, PrimitiveType.Cube, "Glasses_Lens_L", new Vector3(-u * 0.16f, u * 0.15f, u * 0.46f), new Vector3(u * 0.23f, u * 0.23f, u * 0.05f), GlassViolet);
-                Part(parent, PrimitiveType.Cube, "Glasses_Lens_R", new Vector3(u * 0.16f, u * 0.15f, u * 0.46f), new Vector3(u * 0.23f, u * 0.23f, u * 0.05f), GlassViolet);
-                Part(parent, PrimitiveType.Cube, "Glasses_Bridge", new Vector3(0f, u * 0.16f, u * 0.47f), new Vector3(u * 0.12f, u * 0.04f, u * 0.04f), GlassViolet);
+                for (int side = -1; side <= 1; side += 2)
+                {
+                    float x = side * u * 0.16f;
+                    Part(parent, PrimitiveType.Cube, "Glasses_Frame", new Vector3(x, u * 0.15f, u * 0.455f), new Vector3(u * 0.26f, u * 0.26f, u * 0.05f), GlassViolet);
+                    Part(parent, PrimitiveType.Cube, "Glasses_Lens", new Vector3(x, u * 0.15f, u * 0.47f), new Vector3(u * 0.19f, u * 0.19f, u * 0.03f), LensGlass);
+                    Part(parent, PrimitiveType.Cube, "Glasses_Arm", new Vector3(side * u * 0.44f, u * 0.16f, u * 0.26f), new Vector3(u * 0.05f, u * 0.05f, u * 0.38f), GlassViolet);
+                }
+                Part(parent, PrimitiveType.Cube, "Glasses_Bridge", new Vector3(0f, u * 0.16f, u * 0.47f), new Vector3(u * 0.14f, u * 0.035f, u * 0.035f), GlassViolet);
                 break;
 
-            // Moustache: two tilted blocks under the eyes.
+            // Moustache: a centre block with two tilted tips under the eyes.
             case 2:
-                Part(parent, PrimitiveType.Cube, "Moustache_L", new Vector3(-u * 0.13f, -u * 0.04f, u * 0.46f), new Vector3(u * 0.26f, u * 0.09f, u * 0.08f), Chocolate, new Vector3(0f, 0f, 14f));
-                Part(parent, PrimitiveType.Cube, "Moustache_R", new Vector3(u * 0.13f, -u * 0.04f, u * 0.46f), new Vector3(u * 0.26f, u * 0.09f, u * 0.08f), Chocolate, new Vector3(0f, 0f, -14f));
+                Part(parent, PrimitiveType.Cube, "Moustache_Centre", new Vector3(0f, -u * 0.03f, u * 0.46f), new Vector3(u * 0.14f, u * 0.1f, u * 0.09f), Chocolate);
+                Part(parent, PrimitiveType.Cube, "Moustache_L", new Vector3(-u * 0.17f, -u * 0.05f, u * 0.455f), new Vector3(u * 0.24f, u * 0.08f, u * 0.08f), Chocolate, new Vector3(0f, 0f, 18f));
+                Part(parent, PrimitiveType.Cube, "Moustache_R", new Vector3(u * 0.17f, -u * 0.05f, u * 0.455f), new Vector3(u * 0.24f, u * 0.08f, u * 0.08f), Chocolate, new Vector3(0f, 0f, -18f));
+                Part(parent, PrimitiveType.Cube, "Moustache_Edge", new Vector3(0f, -u * 0.08f, u * 0.47f), new Vector3(u * 0.42f, u * 0.02f, u * 0.06f), DarkInk);
                 break;
 
-            // Shades: one wide dark visor over both eyes, with temples along the head.
+            // Shades: dark frame bar, two glossy lenses and arms.
             case 3:
-                Part(parent, PrimitiveType.Cube, "Shades_Visor", new Vector3(0f, u * 0.15f, u * 0.46f), new Vector3(u * 0.78f, u * 0.17f, u * 0.06f), DarkInk);
-                Part(parent, PrimitiveType.Cube, "Shades_Temple_L", new Vector3(-u * 0.44f, u * 0.15f, u * 0.28f), new Vector3(u * 0.05f, u * 0.06f, u * 0.36f), DarkInk);
-                Part(parent, PrimitiveType.Cube, "Shades_Temple_R", new Vector3(u * 0.44f, u * 0.15f, u * 0.28f), new Vector3(u * 0.05f, u * 0.06f, u * 0.36f), DarkInk);
+                Part(parent, PrimitiveType.Cube, "Shades_Bar", new Vector3(0f, u * 0.24f, u * 0.45f), new Vector3(u * 0.84f, u * 0.05f, u * 0.06f), DarkInk);
+                for (int side = -1; side <= 1; side += 2)
+                {
+                    float x = side * u * 0.2f;
+                    Part(parent, PrimitiveType.Cube, "Shades_Frame", new Vector3(x, u * 0.15f, u * 0.45f), new Vector3(u * 0.36f, u * 0.2f, u * 0.05f), DarkInk);
+                    Part(parent, PrimitiveType.Cube, "Shades_Lens", new Vector3(x, u * 0.15f, u * 0.47f), new Vector3(u * 0.3f, u * 0.15f, u * 0.03f), LensGlass);
+                    Part(parent, PrimitiveType.Cube, "Shades_Arm", new Vector3(side * u * 0.45f, u * 0.17f, u * 0.26f), new Vector3(u * 0.05f, u * 0.05f, u * 0.36f), DarkInk);
+                }
                 break;
         }
     }
@@ -134,23 +170,37 @@ public static class PlayerCosmetics
     {
         switch (index)
         {
-            // Apron: a navy panel with a pocket, strapped across the round belly.
+            // Apron: bib, panel, pocket, neck loop, waist ties and a towel.
             case 1:
-                Part(parent, PrimitiveType.Cube, "Apron_Panel", new Vector3(0f, -u * 0.06f, u * 0.5f), new Vector3(u * 0.66f, u * 0.82f, u * 0.07f), ApronNavy);
-                Part(parent, PrimitiveType.Cube, "Apron_Pocket", new Vector3(0f, -u * 0.2f, u * 0.54f), new Vector3(u * 0.5f, u * 0.3f, u * 0.05f), ApronNavy);
-                Part(parent, PrimitiveType.Cube, "Apron_Strap", new Vector3(0f, u * 0.38f, u * 0.36f), new Vector3(u * 0.34f, u * 0.07f, u * 0.07f), ApronCream);
+                Part(parent, PrimitiveType.Cube, "Apron_Panel", new Vector3(0f, -u * 0.08f, u * 0.5f), new Vector3(u * 0.66f, u * 0.78f, u * 0.06f), ApronNavy);
+                Part(parent, PrimitiveType.Cube, "Apron_Bib", new Vector3(0f, u * 0.3f, u * 0.46f), new Vector3(u * 0.4f, u * 0.28f, u * 0.06f), ApronNavy);
+                Part(parent, PrimitiveType.Cube, "Apron_Loop", new Vector3(0f, u * 0.45f, u * 0.26f), new Vector3(u * 0.3f, u * 0.05f, u * 0.05f), ApronCream);
+                Part(parent, PrimitiveType.Cube, "Apron_Tie_L", new Vector3(-u * 0.36f, u * 0.06f, u * 0.34f), new Vector3(u * 0.16f, u * 0.05f, u * 0.06f), ApronCream, new Vector3(0f, 24f, 0f));
+                Part(parent, PrimitiveType.Cube, "Apron_Tie_R", new Vector3(u * 0.36f, u * 0.06f, u * 0.34f), new Vector3(u * 0.16f, u * 0.05f, u * 0.06f), ApronCream, new Vector3(0f, -24f, 0f));
+                Part(parent, PrimitiveType.Cube, "Apron_Pocket", new Vector3(0f, -u * 0.16f, u * 0.545f), new Vector3(u * 0.4f, u * 0.24f, u * 0.03f), ApronTrim);
+                Part(parent, PrimitiveType.Cube, "Apron_Towel", new Vector3(u * 0.3f, u * 0.1f, u * 0.52f), new Vector3(u * 0.14f, u * 0.28f, u * 0.04f), ApronCream);
                 break;
 
-            // Backpack: a box on the back with a folded flap on top.
+            // Backpack: bag, lid, buckle, two shoulder straps and a bottle in the side pocket.
             case 2:
-                Part(parent, PrimitiveType.Cube, "Backpack_Bag", new Vector3(0f, u * 0.06f, -u * 0.46f), new Vector3(u * 0.6f, u * 0.62f, u * 0.3f), PackTeal);
-                Part(parent, PrimitiveType.Cube, "Backpack_Flap", new Vector3(0f, u * 0.36f, -u * 0.46f), new Vector3(u * 0.64f, u * 0.16f, u * 0.34f), DarkInk);
+                Part(parent, PrimitiveType.Cube, "Backpack_Bag", new Vector3(0f, u * 0.06f, -u * 0.46f), new Vector3(u * 0.6f, u * 0.6f, u * 0.3f), PackTeal);
+                Part(parent, PrimitiveType.Cube, "Backpack_Lid", new Vector3(0f, u * 0.33f, -u * 0.46f), new Vector3(u * 0.64f, u * 0.16f, u * 0.34f), StrapInk);
+                Part(parent, PrimitiveType.Cube, "Backpack_Buckle", new Vector3(0f, u * 0.2f, -u * 0.63f), new Vector3(u * 0.1f, u * 0.08f, u * 0.04f), BadgeGold);
+                for (int side = -1; side <= 1; side += 2)
+                {
+                    float x = side * u * 0.26f;
+                    Part(parent, PrimitiveType.Cube, "Backpack_Strap", new Vector3(x, u * 0.2f, u * 0.36f), new Vector3(u * 0.09f, u * 0.46f, u * 0.09f), StrapInk, new Vector3(0f, 0f, side * 6f));
+                }
+                Part(parent, PrimitiveType.Cylinder, "Backpack_Bottle", new Vector3(u * 0.36f, -u * 0.04f, -u * 0.34f), new Vector3(u * 0.14f, u * 0.14f, u * 0.14f), BeanieOrange);
+                Part(parent, PrimitiveType.Cylinder, "Backpack_BottleCap", new Vector3(u * 0.36f, u * 0.12f, -u * 0.34f), new Vector3(u * 0.08f, u * 0.02f, u * 0.08f), ToqueWhite);
                 break;
 
-            // Badge: a small round pin on the chest, like the ones PEAK hands out.
+            // Badge: dark rim, gold plate, cream emblem and a short ribbon underneath.
             case 3:
-                Part(parent, PrimitiveType.Cylinder, "Badge_Rim", new Vector3(u * 0.2f, u * 0.14f, u * 0.485f), new Vector3(u * 0.26f, u * 0.015f, u * 0.26f), DarkInk, new Vector3(90f, 0f, 0f));
-                Part(parent, PrimitiveType.Cylinder, "Badge_Plate", new Vector3(u * 0.2f, u * 0.14f, u * 0.5f), new Vector3(u * 0.22f, u * 0.02f, u * 0.22f), BadgeGold, new Vector3(90f, 0f, 0f));
+                Part(parent, PrimitiveType.Cylinder, "Badge_Rim", new Vector3(u * 0.2f, u * 0.14f, u * 0.483f), new Vector3(u * 0.28f, u * 0.012f, u * 0.28f), StrapInk, new Vector3(90f, 0f, 0f));
+                Part(parent, PrimitiveType.Cylinder, "Badge_Plate", new Vector3(u * 0.2f, u * 0.14f, u * 0.495f), new Vector3(u * 0.24f, u * 0.012f, u * 0.24f), BadgeGold, new Vector3(90f, 0f, 0f));
+                Part(parent, PrimitiveType.Cube, "Badge_Emblem", new Vector3(u * 0.2f, u * 0.14f, u * 0.505f), new Vector3(u * 0.1f, u * 0.1f, u * 0.02f), ApronCream, new Vector3(0f, 0f, 45f));
+                Part(parent, PrimitiveType.Cube, "Badge_Ribbon", new Vector3(u * 0.2f, u * 0.02f, u * 0.475f), new Vector3(u * 0.16f, u * 0.12f, u * 0.02f), BeanieOrange);
                 break;
         }
     }

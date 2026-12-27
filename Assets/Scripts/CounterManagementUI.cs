@@ -706,22 +706,23 @@ public class CounterManagementUI : MonoBehaviour
     {
         if (selected == null) return;
 
-        if (!TryMoveSelected(direction)) SetStatus("NO SPACE THERE", true);
+        if (!TryMoveSelected(direction)) SetStatus("NOTHING TO MOVE", true);
         else SetStatus(string.Empty, false);
     }
 
+    /// <summary>
+    /// Free placement: the counter steps one grid cell wherever the arrows point, even off the
+    /// kitchen floor, through walls or into the counter next door. Only the grid keeps it tidy.
+    /// </summary>
     private bool TryMoveSelected(Vector3 direction)
     {
         if (selected == null) return false;
-        if (!TryGetBounds(selected, out Bounds bounds)) return false;
 
         Vector3 target = SnapToGrid(selected.transform.position + direction * gridStep);
-        Vector3 boxBase = new Vector3(target.x, bounds.min.y, target.z);
-
-        if (!CanPlaceAt(boxBase, bounds.size, selected.transform.position.y, selected.transform)) return false;
-
         selected.transform.position = target;
+
         Physics.SyncTransforms();
+        UpdateSelectionMarker(true);
         return true;
     }
 
