@@ -18,14 +18,15 @@ public class ChefCustomizationUI : MonoBehaviour
     private const float ReferenceHeight = 1080f;
 
     // ------------------------------------------------------------------ palette
-    private static readonly Color Accent = new Color32(255, 179, 64, 255);
-    private static readonly Color TextMain = new Color32(247, 242, 233, 255);
-    private static readonly Color PanelFill = new Color32(18, 18, 19, 252);
-    private static readonly Color PanelBorder = new Color32(86, 75, 60, 255);
-    private static readonly Color HeaderFill = new Color32(35, 33, 30, 255);
-    private static readonly Color ButtonFill = new Color32(44, 41, 36, 255);
-    private static readonly Color ButtonBorder = new Color32(82, 74, 61, 255);
-    private static readonly Color PillFill = new Color32(12, 12, 12, 255);
+    private static readonly Color Accent = new Color32(226, 98, 42, 255);
+    private static readonly Color AccentShade = new Color32(178, 66, 24, 255);
+    private static readonly Color DangerFill = new Color32(192, 57, 43, 255);
+    private static readonly Color DangerShade = new Color32(140, 38, 30, 255);
+    private static readonly Color TextMain = new Color32(247, 238, 220, 255);
+    private static readonly Color TextMutedColor = new Color32(206, 196, 178, 255);
+    private static readonly Color PanelFill = new Color32(23, 27, 58, 250);
+    private static readonly Color PanelBorder = new Color32(242, 227, 198, 255);
+    private static readonly Color BadgeRim = new Color32(242, 227, 198, 255);
 
     private static ChefCustomizationUI instance;
 
@@ -37,12 +38,11 @@ public class ChefCustomizationUI : MonoBehaviour
     private readonly List<Texture2D> ownedTextures = new List<Texture2D>();
 
     private Sprite panelSprite;
-    private Sprite headerSprite;
-    private Sprite roundSprite;
-    private Sprite pillSprite;
-    private Sprite circleSprite;
+    private Sprite ribbonSprite;
+    private Sprite backRibbonSprite;
+    private Sprite plateSprite;
+    private Sprite rimSprite;
     private Sprite ringSprite;
-    private Sprite barSprite;
 
     // ================================================================== lifecycle
 
@@ -117,13 +117,12 @@ public class ChefCustomizationUI : MonoBehaviour
         canvasRoot = canvasObject;
         Transform root = canvasObject.transform;
 
-        panelSprite = CreateRoundedSprite(128, 30, PanelFill, PanelBorder, 3, true);
-        headerSprite = CreateRoundedSprite(64, 18, HeaderFill, PanelBorder, 2, true);
-        roundSprite = CreateRoundedSprite(64, 32, ButtonFill, ButtonBorder, 2, false);
-        pillSprite = CreateRoundedSprite(128, 30, PillFill, Accent, 2, true);
-        circleSprite = CreateRoundedSprite(64, 32, Color.white, Color.white, 0, false);
-        ringSprite = CreateRoundedSprite(64, 32, new Color32(0, 0, 0, 0), Color.white, 4, false);
-        barSprite = CreateRoundedSprite(32, 14, Accent, Accent, 0, false);
+        panelSprite = CreateDashedSprite(192, 28, PanelFill, PanelBorder, 4, 20, true);
+        ribbonSprite = CreateRibbonSprite(128, 44, 18, Accent, AccentShade);
+        backRibbonSprite = CreateRibbonSprite(128, 44, 18, DangerFill, DangerShade);
+        plateSprite = CreateRoundedSprite(96, 48, Color.white, Color.white, 0, false);
+        rimSprite = CreateRoundedSprite(96, 48, new Color32(0, 0, 0, 0), BadgeRim, 10, false);
+        ringSprite = CreateRoundedSprite(96, 48, new Color32(0, 0, 0, 0), Accent, 7, false);
 
         BuildOpenButton(root);
         BuildPanel(root);
@@ -132,7 +131,7 @@ public class ChefCustomizationUI : MonoBehaviour
         SetPanelVisible(false);
     }
 
-    /// <summary>Pill in the bottom right corner that opens the picker.</summary>
+    /// <summary>Orange ribbon in the bottom right corner that opens the badge board.</summary>
     private void BuildOpenButton(Transform root)
     {
         RectTransform rect = CreateRect("ChefButton", root);
@@ -140,19 +139,21 @@ public class ChefCustomizationUI : MonoBehaviour
         rect.anchorMax = new Vector2(1f, 0f);
         rect.pivot = new Vector2(1f, 0f);
         rect.anchoredPosition = new Vector2(-32f, 32f);
-        rect.sizeDelta = new Vector2(260f, 78f);
+        rect.sizeDelta = new Vector2(300f, 84f);
 
-        MakeButton(rect, pillSprite, () => SetPanelVisible(true));
+        MakeButton(rect, ribbonSprite, () => SetPanelVisible(true));
 
         RectTransform dot = CreateRect("Dot", rect);
-        SetTopLeft(dot, 20f, 19f, 40f, 40f);
-        dotImage = AddImage(dot, circleSprite, Image.Type.Simple, false);
+        SetTopLeft(dot, 34f, 22f, 40f, 40f);
+        dotImage = AddImage(dot, plateSprite, Image.Type.Simple, false);
 
         RectTransform label = CreateRect("Label", rect);
-        SetTopLeft(label, 74f, 8f, 166f, 62f);
-        AddText(label, "CHEF", 30f, TextMain, TextAlignmentOptions.Left, true);
+        SetTopLeft(label, 88f, 10f, 190f, 64f);
+        TextMeshProUGUI text = AddText(label, "CHEF", 30f, TextMain, TextAlignmentOptions.Left, true);
+        text.characterSpacing = 4f;
     }
 
+    /// <summary>Badge board with one round patch per colour, closed with a red BACK ribbon.</summary>
     private void BuildPanel(Transform root)
     {
         RectTransform holder = CreateRect("ChefPanelRoot", root);
@@ -162,7 +163,7 @@ public class ChefCustomizationUI : MonoBehaviour
         RectTransform dim = CreateRect("Dim", holder);
         Stretch(dim);
         Image dimImage = AddImage(dim, null, Image.Type.Simple, true);
-        dimImage.color = new Color(0f, 0f, 0f, 0.6f);
+        dimImage.color = new Color(0f, 0f, 0f, 0.65f);
 
         Button dimButton = dim.gameObject.AddComponent<Button>();
         dimButton.targetGraphic = dimImage;
@@ -170,35 +171,25 @@ public class ChefCustomizationUI : MonoBehaviour
         dimButton.onClick.AddListener(() => SetPanelVisible(false));
 
         RectTransform panel = CreateRect("Panel", holder);
-        SetCentered(panel, 0f, 0f, 820f, 520f);
+        SetCentered(panel, 0f, 0f, 820f, 560f);
         AddImage(panel, panelSprite, Image.Type.Sliced, true);
 
-        RectTransform header = CreateRect("Header", panel);
-        SetTopLeft(header, 10f, 10f, 800f, 80f);
-        AddImage(header, headerSprite, Image.Type.Sliced, false);
+        RectTransform title = CreateRect("Title", panel);
+        SetTopLeft(title, 0f, 20f, 820f, 64f);
+        TextMeshProUGUI titleText = AddText(title, "CHEF", 52f, TextMain, TextAlignmentOptions.Center, true);
+        titleText.characterSpacing = 10f;
 
-        RectTransform bar = CreateRect("Accent", header);
-        SetTopLeft(bar, 20f, 20f, 6f, 40f);
-        AddImage(bar, barSprite, Image.Type.Simple, false);
-
-        RectTransform title = CreateRect("Title", header);
-        SetTopLeft(title, 42f, 0f, 400f, 80f);
-        AddText(title, "CHEF", 34f, TextMain, TextAlignmentOptions.Left, true);
-
-        RectTransform close = CreateRect("CloseButton", header);
-        SetTopLeft(close, 736f, 18f, 44f, 44f);
-        MakeButton(close, roundSprite, () => SetPanelVisible(false));
-
-        RectTransform closeLabel = CreateRect("Label", close);
-        Stretch(closeLabel);
-        AddText(closeLabel, "X", 24f, TextMain, TextAlignmentOptions.Center, true);
+        RectTransform subtitle = CreateRect("Subtitle", panel);
+        SetTopLeft(subtitle, 0f, 84f, 820f, 26f);
+        TextMeshProUGUI subtitleText = AddText(subtitle, "PICK A COLOUR", 20f, TextMutedColor, TextAlignmentOptions.Center, true);
+        subtitleText.characterSpacing = 6f;
 
         float size = 140f;
-        float gap = 20f;
+        float gap = 30f;
         int columns = 4;
         float width = columns * size + (columns - 1) * gap;
         float startX = (820f - width) * 0.5f;
-        float startY = 132f;
+        float startY = 118f;
 
         swatchRings.Clear();
 
@@ -207,22 +198,36 @@ public class ChefCustomizationUI : MonoBehaviour
             int index = i;
             Color color = ChefCustomization.Palette[i];
 
-            RectTransform swatch = CreateRect("Color" + i, panel);
-            SetTopLeft(swatch, startX + (i % columns) * (size + gap), startY + (i / columns) * (size + gap), size, size);
+            RectTransform badge = CreateRect("Badge" + i, panel);
+            SetTopLeft(badge, startX + (i % columns) * (size + gap), startY + (i / columns) * (size + gap), size, size);
 
-            Button button = MakeButton(swatch, circleSprite, () => SelectColor(ChefCustomization.Palette[index]));
+            RectTransform rim = CreateRect("Rim", badge);
+            SetTopLeft(rim, -8f, -8f, size + 16f, size + 16f);
+            AddImage(rim, rimSprite, Image.Type.Simple, false);
+
+            RectTransform swatch = CreateRect("Swatch", badge);
+            SetTopLeft(swatch, 5f, 5f, size - 10f, size - 10f);
+            Button button = MakeButton(swatch, plateSprite, () => SelectColor(ChefCustomization.Palette[index]));
 
             Image plate = button.targetGraphic as Image;
             if (plate != null) plate.color = color;
 
-            RectTransform ring = CreateRect("Ring", swatch);
-            SetTopLeft(ring, -8f, -8f, size + 16f, size + 16f);
+            RectTransform ring = CreateRect("Selected", badge);
+            SetTopLeft(ring, -18f, -18f, size + 36f, size + 36f);
             Image ringImage = AddImage(ring, ringSprite, Image.Type.Simple, false);
-            ringImage.color = TextMain;
             ringImage.gameObject.SetActive(false);
 
             swatchRings.Add(ringImage);
         }
+
+        RectTransform back = CreateRect("BackButton", panel);
+        SetTopLeft(back, 290f, 452f, 240f, 68f);
+        MakeButton(back, backRibbonSprite, () => SetPanelVisible(false));
+
+        RectTransform backLabel = CreateRect("Label", back);
+        Stretch(backLabel);
+        TextMeshProUGUI backText = AddText(backLabel, "BACK", 26f, TextMain, TextAlignmentOptions.Center, true);
+        backText.characterSpacing = 6f;
     }
 
     private void SetPanelVisible(bool visible)
@@ -362,44 +367,24 @@ public class ChefCustomizationUI : MonoBehaviour
 
     private Sprite CreateRoundedSprite(int size, int radius, Color fill, Color stroke, int strokeWidth, bool sliced)
     {
-        Texture2D texture = new Texture2D(size, size, TextureFormat.RGBA32, false)
-        {
-            filterMode = FilterMode.Bilinear,
-            wrapMode = TextureWrapMode.Clamp,
-        };
+        Sprite sprite = PeakUiStyle.CreateRoundedSprite(size, radius, fill, stroke, strokeWidth, sliced);
+        if (sprite != null) ownedTextures.Add(sprite.texture);
+        return sprite;
+    }
 
-        Color32[] pixels = new Color32[size * size];
-        float half = size * 0.5f;
-        float innerHalf = Mathf.Max(half - radius, 0f);
+    /// <summary>Rounded panel with a dashed outline, like the hand drawn frames of PEAK.</summary>
+    private Sprite CreateDashedSprite(int size, int radius, Color fill, Color stroke, int strokeWidth, int dashes, bool sliced)
+    {
+        Sprite sprite = PeakUiStyle.CreateDashedSprite(size, radius, fill, stroke, strokeWidth, dashes, sliced);
+        if (sprite != null) ownedTextures.Add(sprite.texture);
+        return sprite;
+    }
 
-        for (int y = 0; y < size; y++)
-        {
-            for (int x = 0; x < size; x++)
-            {
-                float px = x + 0.5f - half;
-                float py = y + 0.5f - half;
-                float dx = Mathf.Max(Mathf.Abs(px) - innerHalf, 0f);
-                float dy = Mathf.Max(Mathf.Abs(py) - innerHalf, 0f);
-                float distance = Mathf.Sqrt(dx * dx + dy * dy) - radius;
-
-                float alpha = Mathf.Clamp01(0.5f - distance);
-                if (alpha <= 0f)
-                {
-                    pixels[y * size + x] = new Color32(0, 0, 0, 0);
-                    continue;
-                }
-
-                Color color = strokeWidth > 0 && distance > -strokeWidth ? stroke : fill;
-                color.a *= alpha;
-                pixels[y * size + x] = color;
-            }
-        }
-
-        texture.SetPixels32(pixels);
-        texture.Apply();
-        ownedTextures.Add(texture);
-
-        Vector4 border = sliced ? new Vector4(radius + 2f, radius + 2f, radius + 2f, radius + 2f) : Vector4.zero;
-        return Sprite.Create(texture, new Rect(0f, 0f, size, size), new Vector2(0.5f, 0.5f), 100f, 0, SpriteMeshType.FullRect, border);
+    /// <summary>Scout style ribbon: a filled banner with a notch cut into both ends.</summary>
+    private Sprite CreateRibbonSprite(int width, int height, int notch, Color fill, Color shade)
+    {
+        Sprite sprite = PeakUiStyle.CreateRibbonSprite(width, height, notch, fill, shade);
+        if (sprite != null) ownedTextures.Add(sprite.texture);
+        return sprite;
     }
 }

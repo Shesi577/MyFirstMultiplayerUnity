@@ -61,25 +61,25 @@ public class CounterManagementUI : MonoBehaviour
     private const string PanelScaleKey = "CounterManagement.PanelScale";
 
     // ------------------------------------------------------------------ palette
-    private static readonly Color Accent = new Color32(255, 179, 64, 255);
-    private static readonly Color AccentSoft = new Color32(255, 214, 150, 255);
-    private static readonly Color TextMain = new Color32(247, 242, 233, 255);
-    private static readonly Color TextMuted = new Color32(170, 158, 143, 255);
-    private static readonly Color TextOnAccent = new Color32(32, 22, 8, 255);
-    private static readonly Color Danger = new Color32(255, 104, 84, 255);
+    private static readonly Color Accent = new Color32(226, 98, 42, 255);
+    private static readonly Color TextMain = new Color32(247, 238, 220, 255);
+    private static readonly Color TextMuted = new Color32(206, 196, 178, 255);
+    private static readonly Color TextOnAccent = new Color32(252, 243, 226, 255);
+    private static readonly Color Danger = new Color32(224, 90, 78, 255);
 
-    private static readonly Color PanelFill = new Color32(18, 18, 19, 252);
-    private static readonly Color PanelBorder = new Color32(86, 75, 60, 255);
-    private static readonly Color HeaderFill = new Color32(35, 33, 30, 255);
-    private static readonly Color CardFill = new Color32(27, 26, 24, 255);
-    private static readonly Color CardBorder = new Color32(62, 56, 48, 255);
-    private static readonly Color RowFill = new Color32(33, 31, 28, 255);
-    private static readonly Color RowBorder = new Color32(54, 49, 42, 255);
-    private static readonly Color ButtonFill = new Color32(44, 41, 36, 255);
-    private static readonly Color ButtonBorder = new Color32(82, 74, 61, 255);
-    private static readonly Color PillFill = new Color32(12, 12, 12, 255);
-    private static readonly Color GridLine = new Color32(255, 214, 150, 120);
-    private static readonly Color SelectionLine = new Color32(255, 179, 64, 235);
+    private static readonly Color PanelFill = new Color32(23, 27, 58, 250);
+    private static readonly Color PanelBorder = new Color32(242, 227, 198, 255);
+    private static readonly Color HeaderFill = new Color32(32, 38, 74, 255);
+    private static readonly Color CardFill = new Color32(28, 33, 66, 255);
+    private static readonly Color CardBorder = new Color32(242, 227, 198, 150);
+    private static readonly Color RowFill = new Color32(41, 48, 92, 255);
+    private static readonly Color RowBorder = new Color32(242, 227, 198, 80);
+    private static readonly Color ButtonFill = new Color32(46, 53, 100, 255);
+    private static readonly Color ButtonBorder = new Color32(242, 227, 198, 190);
+    private static readonly Color PillFill = new Color32(16, 19, 44, 255);
+    private static readonly Color GridLine = new Color32(242, 227, 198, 110);
+    private static readonly Color SelectionLine = new Color32(255, 168, 96, 235);
+    private static readonly Color RibbonShade = new Color32(178, 66, 24, 255);
 
 
     // ------------------------------------------------------------------ shop setup
@@ -979,14 +979,14 @@ public class CounterManagementUI : MonoBehaviour
         canvasRoot = canvasObject;
         Transform root = canvasObject.transform;
 
-        panelSprite = CreateRoundedSprite(128, 30, PanelFill, PanelBorder, 3, true);
-        headerSprite = CreateRoundedSprite(64, 18, HeaderFill, PanelBorder, 2, true);
-        cardSprite = CreateRoundedSprite(64, 18, CardFill, CardBorder, 2, true);
-        rowSprite = CreateRoundedSprite(64, 14, RowFill, RowBorder, 1, true);
-        accentButtonSprite = CreateRoundedSprite(64, 16, Accent, AccentSoft, 2, true);
+        panelSprite = CreateDashedSprite(192, 28, PanelFill, PanelBorder, 4, 20, true);
+        headerSprite = CreateRoundedSprite(96, 20, HeaderFill, PanelBorder, 3, true);
+        cardSprite = CreateRoundedSprite(96, 20, CardFill, CardBorder, 2, true);
+        rowSprite = CreateRoundedSprite(64, 14, RowFill, RowBorder, 2, true);
+        accentButtonSprite = CreateRibbonSprite(128, 44, 18, Accent, RibbonShade);
         darkButtonSprite = CreateRoundedSprite(64, 16, ButtonFill, ButtonBorder, 2, true);
         roundButtonSprite = CreateRoundedSprite(64, 32, ButtonFill, ButtonBorder, 2, false);
-        pillSprite = CreateRoundedSprite(128, 30, PillFill, Accent, 2, true);
+        pillSprite = CreateDashedSprite(128, 30, PillFill, PanelBorder, 4, 12, true);
         barSprite = CreateRoundedSprite(32, 14, Accent, Accent, 0, false);
         circleSprite = CreateRoundedSprite(64, 32, Accent, Accent, 0, false);
         triangleSprite = CreateTriangleSprite(48);
@@ -1025,7 +1025,8 @@ public class CounterManagementUI : MonoBehaviour
 
         RectTransform labelRect = CreateRect("Label", openRect);
         SetTopLeft(labelRect, 200f, 14f, 180f, 64f);
-        AddText(labelRect, "COUNTERS", 24f, TextMuted, TextAlignmentOptions.Right, true);
+        TextMeshProUGUI hudLabel = AddText(labelRect, "COUNTERS", 22f, TextMuted, TextAlignmentOptions.Right, true);
+        hudLabel.characterSpacing = 4f;
     }
 
     private void BuildPanel(Transform root)
@@ -1046,21 +1047,23 @@ public class CounterManagementUI : MonoBehaviour
         AddImage(header, headerSprite, Image.Type.Sliced, true);
         AddWindowDrag(header);
 
-        RectTransform accentBar = CreateRect("Accent", header);
-        SetTopLeft(accentBar, 18f, 18f, 6f, 40f);
-        AddImage(accentBar, barSprite, Image.Type.Simple, false);
+        // Ribbon title, the same shape the PEAK menus use for their headers.
+        RectTransform ribbon = CreateRect("TitleRibbon", header);
+        SetTopLeft(ribbon, 16f, 8f, 320f, 60f);
+        AddImage(ribbon, accentButtonSprite, Image.Type.Sliced, false);
 
-        RectTransform title = CreateRect("Title", header);
-        SetTopLeft(title, 40f, 0f, 400f, 76f);
-        AddText(title, "COUNTERS", 36f, TextMain, TextAlignmentOptions.Left, true);
+        RectTransform title = CreateRect("Title", ribbon);
+        Stretch(title);
+        TextMeshProUGUI titleText = AddText(title, "COUNTERS", 32f, TextMain, TextAlignmentOptions.Center, true);
+        titleText.characterSpacing = 5f;
 
         RectTransform pointsPill = CreateRect("PointsPill", header);
         SetTopLeft(pointsPill, 484f, 16f, 140f, 44f);
-        AddImage(pointsPill, accentButtonSprite, Image.Type.Sliced, false);
+        AddImage(pointsPill, pillSprite, Image.Type.Sliced, false);
 
         RectTransform pillValue = CreateRect("Value", pointsPill);
         Stretch(pillValue);
-        panelPointsLabel = AddText(pillValue, "0", 26f, TextOnAccent, TextAlignmentOptions.Center, true);
+        panelPointsLabel = AddText(pillValue, "0", 26f, Accent, TextAlignmentOptions.Center, true);
 
         RectTransform closeRect = CreateRect("CloseButton", header);
         SetTopLeft(closeRect, 636f, 16f, 44f, 44f);
@@ -1078,7 +1081,8 @@ public class CounterManagementUI : MonoBehaviour
 
         RectTransform selectedTitle = CreateRect("SelectedTitle", selectedCard);
         SetTopLeft(selectedTitle, 24f, 16f, 300f, 26f);
-        AddText(selectedTitle, "SELECTED", 20f, TextMuted, TextAlignmentOptions.Left, true);
+        TextMeshProUGUI selectedTitleText = AddText(selectedTitle, "SELECTED", 20f, TextMuted, TextAlignmentOptions.Left, true);
+        selectedTitleText.characterSpacing = 6f;
 
         RectTransform selectedName = CreateRect("SelectedName", selectedCard);
         SetTopLeft(selectedName, 24f, 42f, 500f, 64f);
@@ -1112,7 +1116,8 @@ public class CounterManagementUI : MonoBehaviour
 
         RectTransform shopTitle = CreateRect("ShopTitle", shopCard);
         SetTopLeft(shopTitle, 24f, 12f, 300f, 24f);
-        AddText(shopTitle, "SHOP", 20f, TextMuted, TextAlignmentOptions.Left, true);
+        TextMeshProUGUI shopTitleText = AddText(shopTitle, "SHOP", 20f, TextMuted, TextAlignmentOptions.Left, true);
+        shopTitleText.characterSpacing = 6f;
 
         RectTransform statusRect = CreateRect("Status", shopCard);
         SetTopLeft(statusRect, 320f, 12f, 352f, 24f);
@@ -1527,7 +1532,8 @@ public class CounterManagementUI : MonoBehaviour
 
         RectTransform title = CreateRect("Title", card);
         SetTopLeft(title, 0f, 46f, 900f, 110f);
-        AddText(title, "GAME OVER", 78f, Accent, TextAlignmentOptions.Center, true);
+        TextMeshProUGUI gameOverTitle = AddText(title, "GAME OVER", 78f, TextMain, TextAlignmentOptions.Center, true);
+        gameOverTitle.characterSpacing = 6f;
 
         RectTransform accentLine = CreateRect("AccentLine", card);
         SetTopLeft(accentLine, 390f, 162f, 120f, 6f);
@@ -1535,7 +1541,8 @@ public class CounterManagementUI : MonoBehaviour
 
         RectTransform deliveredTitle = CreateRect("DeliveredTitle", card);
         SetTopLeft(deliveredTitle, 0f, 176f, 900f, 40f);
-        AddText(deliveredTitle, "DELIVERED", 26f, TextMuted, TextAlignmentOptions.Center, true);
+        TextMeshProUGUI deliveredText = AddText(deliveredTitle, "DELIVERED", 26f, TextMuted, TextAlignmentOptions.Center, true);
+        deliveredText.characterSpacing = 8f;
 
         RectTransform deliveredValue = CreateRect("DeliveredValue", card);
         SetTopLeft(deliveredValue, 0f, 214f, 900f, 120f);
@@ -1547,7 +1554,8 @@ public class CounterManagementUI : MonoBehaviour
 
         RectTransform restartLabel = CreateRect("Label", restartRect);
         Stretch(restartLabel);
-        AddText(restartLabel, "RESTART", 46f, TextOnAccent, TextAlignmentOptions.Center, true);
+        TextMeshProUGUI restartText = AddText(restartLabel, "RESTART", 46f, TextOnAccent, TextAlignmentOptions.Center, true);
+        restartText.characterSpacing = 8f;
     }
 
     private void CreateArrowButton(Transform parent, string name, float x, float y, float size, float rotation, int direction)
@@ -1709,45 +1717,27 @@ public class CounterManagementUI : MonoBehaviour
 
     private Sprite CreateRoundedSprite(int size, int radius, Color fill, Color stroke, int strokeWidth, bool sliced)
     {
-        Texture2D texture = new Texture2D(size, size, TextureFormat.RGBA32, false)
-        {
-            filterMode = FilterMode.Bilinear,
-            wrapMode = TextureWrapMode.Clamp,
-        };
+        Sprite sprite = PeakUiStyle.CreateRoundedSprite(size, radius, fill, stroke, strokeWidth, sliced);
+        if (sprite != null) ownedTextures.Add(sprite.texture);
+        return sprite;
+    }
 
-        Color32[] pixels = new Color32[size * size];
-        float half = size * 0.5f;
-        float innerHalf = Mathf.Max(half - radius, 0f);
 
-        for (int y = 0; y < size; y++)
-        {
-            for (int x = 0; x < size; x++)
-            {
-                float px = x + 0.5f - half;
-                float py = y + 0.5f - half;
-                float dx = Mathf.Max(Mathf.Abs(px) - innerHalf, 0f);
-                float dy = Mathf.Max(Mathf.Abs(py) - innerHalf, 0f);
-                float distance = Mathf.Sqrt(dx * dx + dy * dy) - radius;
+    /// <summary>Rounded panel with a dashed outline, like the hand drawn frames of PEAK.</summary>
+    private Sprite CreateDashedSprite(int size, int radius, Color fill, Color stroke, int strokeWidth, int dashes, bool sliced)
+    {
+        Sprite sprite = PeakUiStyle.CreateDashedSprite(size, radius, fill, stroke, strokeWidth, dashes, sliced);
+        if (sprite != null) ownedTextures.Add(sprite.texture);
+        return sprite;
+    }
 
-                float alpha = Mathf.Clamp01(0.5f - distance);
-                if (alpha <= 0f)
-                {
-                    pixels[y * size + x] = new Color32(0, 0, 0, 0);
-                    continue;
-                }
 
-                Color color = strokeWidth > 0 && distance > -strokeWidth ? stroke : fill;
-                color.a *= alpha;
-                pixels[y * size + x] = color;
-            }
-        }
-
-        texture.SetPixels32(pixels);
-        texture.Apply();
-        ownedTextures.Add(texture);
-
-        Vector4 border = sliced ? new Vector4(radius + 2f, radius + 2f, radius + 2f, radius + 2f) : Vector4.zero;
-        return Sprite.Create(texture, new Rect(0f, 0f, size, size), new Vector2(0.5f, 0.5f), 100f, 0, SpriteMeshType.FullRect, border);
+    /// <summary>Scout style ribbon: a filled banner with a notch cut into both ends.</summary>
+    private Sprite CreateRibbonSprite(int width, int height, int notch, Color fill, Color shade)
+    {
+        Sprite sprite = PeakUiStyle.CreateRibbonSprite(width, height, notch, fill, shade);
+        if (sprite != null) ownedTextures.Add(sprite.texture);
+        return sprite;
     }
 
     /// <summary>Single grid cell, drawn with two thin white lines so it can be tiled.</summary>
