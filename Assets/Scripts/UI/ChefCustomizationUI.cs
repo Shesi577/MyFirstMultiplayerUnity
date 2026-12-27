@@ -7,22 +7,23 @@ using UnityEngine.SceneManagement;
 using UnityEngine.UI;
 
 /// <summary>
-/// Dress up board for the main menu, built to look like the PEAK customisation screens:
-/// a navy panel with a dashed frame, ribbons for the tabs and round badges for the picks.
-/// Four tabs cover the body colour plus the hat, face and body items. Everything is stored by
-/// <see cref="ChefCustomization"/> and worn by the chef when a game scene loads.
+/// Dress up board for the main menu, built like the PEAK customisation screens: the chef stands
+/// on a stage below the panel, the tabs and the badges sit above him, and a red BACK ribbon and
+/// an orange RANDOM ribbon close the frame. Four tabs cover the body colour plus the hat, face
+/// and body items. Everything is stored by <see cref="ChefCustomization"/> and worn by the chef
+/// when a game scene loads.
 /// </summary>
 public class ChefCustomizationUI : MonoBehaviour
 {
     private const float ReferenceWidth = 1920f;
     private const float ReferenceHeight = 1080f;
 
-    private const float PanelWidth = 820f;
-    private const float PanelHeight = 640f;
-    private const float BadgeSize = 130f;
-    private const float BadgeGap = 40f;
-    private const float BadgeRowPitch = 168f;
-    private const float GridTop = 200f;
+    private const float PanelWidth = 960f;
+    private const float PanelHeight = 900f;
+    private const float BadgeSize = 112f;
+    private const float BadgeGap = 30f;
+    private const float BadgeRowPitch = 156f;
+    private const float GridTop = 172f;
     private const int Columns = 4;
 
     private const int ColourTab = 0;
@@ -46,6 +47,7 @@ public class ChefCustomizationUI : MonoBehaviour
     private RectTransform gridRoot;
     private Image dotImage;
     private TextMeshProUGUI subtitleLabel;
+    private ChefPreviewStage stage;
 
     private int activeTab;
 
@@ -106,6 +108,7 @@ public class ChefCustomizationUI : MonoBehaviour
         }
         ownedTextures.Clear();
 
+        if (stage != null) Destroy(stage.gameObject);
         if (canvasRoot != null) Destroy(canvasRoot);
         if (instance == this) instance = null;
     }
@@ -144,6 +147,9 @@ public class ChefCustomizationUI : MonoBehaviour
         rimSprite = CreateRoundedSprite(96, 48, new Color32(0, 0, 0, 0), PanelBorder, 10, false);
         ringSprite = CreateRoundedSprite(96, 48, new Color32(0, 0, 0, 0), Accent, 7, false);
 
+        // 1.55 units of half height fits the chef with the tallest hat on top.
+        stage = ChefPreviewStage.Create(512, 460, 1.55f);
+
         BuildOpenButton(root);
         BuildPanel(root);
 
@@ -173,7 +179,7 @@ public class ChefCustomizationUI : MonoBehaviour
         text.characterSpacing = 4f;
     }
 
-    /// <summary>Panel frame: title, tab ribbons, badge grid and the red BACK ribbon.</summary>
+    /// <summary>Panel frame: title, tab ribbons, badge grid, stage view and the bottom ribbons.</summary>
     private void BuildPanel(Transform root)
     {
         RectTransform holder = CreateRect("ChefPanelRoot", root);
@@ -195,13 +201,13 @@ public class ChefCustomizationUI : MonoBehaviour
         AddImage(panel, panelSprite, Image.Type.Sliced, true);
 
         RectTransform title = CreateRect("Title", panel);
-        SetTopLeft(title, 0f, 20f, PanelWidth, 64f);
-        TextMeshProUGUI titleText = AddText(title, "CHEF", 52f, TextMain, TextAlignmentOptions.Center, true);
+        SetTopLeft(title, 0f, 14f, PanelWidth, 60f);
+        TextMeshProUGUI titleText = AddText(title, "CHEF", 50f, TextMain, TextAlignmentOptions.Center, true);
         titleText.characterSpacing = 10f;
 
         RectTransform subtitle = CreateRect("Subtitle", panel);
-        SetTopLeft(subtitle, 0f, 88f, PanelWidth, 26f);
-        subtitleLabel = AddText(subtitle, "PICK A COLOUR", 20f, TextMutedColor, TextAlignmentOptions.Center, true);
+        SetTopLeft(subtitle, 0f, 76f, PanelWidth, 24f);
+        subtitleLabel = AddText(subtitle, "PICK A COLOUR", 18f, TextMutedColor, TextAlignmentOptions.Center, true);
         subtitleLabel.characterSpacing = 6f;
 
         BuildTabs(panel);
@@ -209,14 +215,8 @@ public class ChefCustomizationUI : MonoBehaviour
         gridRoot = CreateRect("Grid", panel);
         SetTopLeft(gridRoot, 0f, 0f, PanelWidth, PanelHeight);
 
-        RectTransform back = CreateRect("BackButton", panel);
-        SetTopLeft(back, (PanelWidth - 240f) * 0.5f, 552f, 240f, 68f);
-        MakeButton(back, backRibbonSprite, () => SetPanelVisible(false));
-
-        RectTransform backLabel = CreateRect("Label", back);
-        Stretch(backLabel);
-        TextMeshProUGUI backText = AddText(backLabel, "BACK", 26f, TextMain, TextAlignmentOptions.Center, true);
-        backText.characterSpacing = 8f;
+        BuildStageView(panel);
+        BuildBottomButtons(panel);
     }
 
     /// <summary>Colour, hat, face and body tabs, drawn as small ribbons.</summary>
@@ -225,9 +225,9 @@ public class ChefCustomizationUI : MonoBehaviour
         tabImages.Clear();
         tabTexts.Clear();
 
-        float width = 178f;
+        float width = 196f;
         float height = 50f;
-        float gap = 12f;
+        float gap = 14f;
         int count = ChefCustomization.SlotLabels.Length + 1;
         float total = count * width + (count - 1) * gap;
         float startX = (PanelWidth - total) * 0.5f;
@@ -238,7 +238,7 @@ public class ChefCustomizationUI : MonoBehaviour
             string label = i == ColourTab ? "COLOUR" : ChefCustomization.SlotLabels[i - 1];
 
             RectTransform tab = CreateRect("Tab_" + label, panel);
-            SetTopLeft(tab, startX + i * (width + gap), 126f, width, height);
+            SetTopLeft(tab, startX + i * (width + gap), 106f, width, height);
 
             Button button = MakeButton(tab, tabSprite, () => SetTab(index));
             Image image = button.targetGraphic as Image;
@@ -250,6 +250,54 @@ public class ChefCustomizationUI : MonoBehaviour
             text.characterSpacing = 5f;
             tabTexts.Add(text);
         }
+    }
+
+    /// <summary>The chef on his little stage, turned by dragging with the mouse.</summary>
+    private void BuildStageView(Transform panel)
+    {
+        RectTransform frame = CreateRect("StageFrame", panel);
+        SetTopLeft(frame, (PanelWidth - 400f) * 0.5f, 492f, 400f, 360f);
+        AddImage(frame, panelSprite, Image.Type.Sliced, false);
+
+        RectTransform view = CreateRect("StageView", frame);
+        SetTopLeft(view, 10f, 10f, 380f, 340f);
+
+        RawImage rawImage = view.gameObject.AddComponent<RawImage>();
+        rawImage.texture = stage != null ? stage.Texture : null;
+        rawImage.color = Color.white;
+        rawImage.raycastTarget = true;
+
+        UIDragHandler drag = view.gameObject.AddComponent<UIDragHandler>();
+        drag.onDrag = data =>
+        {
+            if (stage != null) stage.Rotate(-data.delta.x * 0.6f);
+        };
+
+        RectTransform hint = CreateRect("Hint", panel);
+        SetTopLeft(hint, (PanelWidth - 400f) * 0.5f, 858f, 400f, 20f);
+        TextMeshProUGUI hintText = AddText(hint, "DRAG TO TURN", 15f, TextMutedColor, TextAlignmentOptions.Center, true);
+        hintText.characterSpacing = 5f;
+    }
+
+    private void BuildBottomButtons(Transform panel)
+    {
+        RectTransform back = CreateRect("BackButton", panel);
+        SetTopLeft(back, 44f, 612f, 200f, 60f);
+        MakeButton(back, backRibbonSprite, () => SetPanelVisible(false));
+
+        RectTransform backLabel = CreateRect("Label", back);
+        Stretch(backLabel);
+        TextMeshProUGUI backText = AddText(backLabel, "BACK", 24f, TextMain, TextAlignmentOptions.Center, true);
+        backText.characterSpacing = 8f;
+
+        RectTransform random = CreateRect("RandomButton", panel);
+        SetTopLeft(random, PanelWidth - 244f, 612f, 200f, 60f);
+        MakeButton(random, ribbonSprite, Randomize);
+
+        RectTransform randomLabel = CreateRect("Label", random);
+        Stretch(randomLabel);
+        TextMeshProUGUI randomText = AddText(randomLabel, "RANDOM", 24f, TextMain, TextAlignmentOptions.Center, true);
+        randomText.characterSpacing = 6f;
     }
 
     // ================================================================== badge grid
@@ -285,7 +333,7 @@ public class ChefCustomizationUI : MonoBehaviour
         int rows = Mathf.Max(1, Mathf.CeilToInt(count / (float)Columns));
         float width = Columns * BadgeSize + (Columns - 1) * BadgeGap;
         float startX = (PanelWidth - width) * 0.5f;
-        float startY = rows == 1 ? GridTop + 80f : GridTop;
+        float startY = rows == 1 ? GridTop + 58f : GridTop;
 
         for (int i = 0; i < count; i++)
         {
@@ -303,18 +351,18 @@ public class ChefCustomizationUI : MonoBehaviour
             badgeObjects.Add(badge.gameObject);
 
             RectTransform rim = CreateRect("Rim", badge);
-            SetTopLeft(rim, -8f, -8f, BadgeSize + 16f, BadgeSize + 16f);
+            SetTopLeft(rim, -7f, -7f, BadgeSize + 14f, BadgeSize + 14f);
             AddImage(rim, rimSprite, Image.Type.Simple, false);
 
             RectTransform swatch = CreateRect("Swatch", badge);
-            SetTopLeft(swatch, 5f, 5f, BadgeSize - 10f, BadgeSize - 10f);
+            SetTopLeft(swatch, 4f, 4f, BadgeSize - 8f, BadgeSize - 8f);
             Button button = MakeButton(swatch, plateSprite, () => SelectEntry(index));
 
             Image plate = button.targetGraphic as Image;
             if (plate != null) plate.color = ColorForEntry(activeTab, i);
 
             RectTransform ring = CreateRect("Selected", badge);
-            SetTopLeft(ring, -18f, -18f, BadgeSize + 36f, BadgeSize + 36f);
+            SetTopLeft(ring, -16f, -16f, BadgeSize + 32f, BadgeSize + 32f);
             Image ringImage = AddImage(ring, ringSprite, Image.Type.Simple, false);
             ringImage.gameObject.SetActive(false);
             badgeRings.Add(ringImage);
@@ -323,8 +371,8 @@ public class ChefCustomizationUI : MonoBehaviour
             if (string.IsNullOrEmpty(caption)) continue;
 
             RectTransform captionRect = CreateRect("Caption", badge);
-            SetTopLeft(captionRect, -BadgeGap * 0.5f, BadgeSize + 16f, BadgeSize + BadgeGap, 24f);
-            TextMeshProUGUI captionText = AddText(captionRect, caption, 17f, TextMutedColor, TextAlignmentOptions.Center, true);
+            SetTopLeft(captionRect, -BadgeGap * 0.5f, BadgeSize + 14f, BadgeSize + BadgeGap, 22f);
+            TextMeshProUGUI captionText = AddText(captionRect, caption, 15f, TextMutedColor, TextAlignmentOptions.Center, true);
             captionText.characterSpacing = 3f;
         }
     }
@@ -360,9 +408,25 @@ public class ChefCustomizationUI : MonoBehaviour
             ChefCustomization.SaveItem((ChefCustomization.Slot)(activeTab - 1), index);
         }
 
-        // Only the rings change, so the grid itself can stay.
+        // Only the rings and the model change, so the grid itself can stay.
         RefreshDot();
         RefreshSelection();
+        RefreshStage();
+    }
+
+    /// <summary>Rolls a whole new look: one random colour and one random item per slot.</summary>
+    private void Randomize()
+    {
+        int colour = UnityEngine.Random.Range(0, ChefCustomization.Palette.Length);
+        ChefCustomization.SaveColor(ChefCustomization.Palette[colour]);
+
+        for (int slot = 0; slot < ChefCustomization.Items.Length; slot++)
+        {
+            int item = UnityEngine.Random.Range(0, ChefCustomization.Items[slot].Length);
+            ChefCustomization.SaveItem((ChefCustomization.Slot)slot, item);
+        }
+
+        Refresh();
     }
 
     private void Refresh()
@@ -371,6 +435,14 @@ public class ChefCustomizationUI : MonoBehaviour
         RefreshTabs();
         RebuildGrid();
         RefreshSelection();
+        RefreshStage();
+    }
+
+    private void RefreshStage()
+    {
+        if (stage == null) return;
+
+        stage.ApplyLook();
     }
 
     private void RefreshDot()
@@ -397,14 +469,9 @@ public class ChefCustomizationUI : MonoBehaviour
 
         if (subtitleLabel == null) return;
 
-        if (activeTab == ColourTab)
-        {
-            subtitleLabel.text = "PICK A COLOUR";
-        }
-        else
-        {
-            subtitleLabel.text = "PICK YOUR " + ChefCustomization.SlotLabels[activeTab - 1];
-        }
+        subtitleLabel.text = activeTab == ColourTab
+            ? "PICK A COLOUR"
+            : "PICK YOUR " + ChefCustomization.SlotLabels[activeTab - 1];
     }
 
     private void RefreshSelection()
@@ -445,6 +512,7 @@ public class ChefCustomizationUI : MonoBehaviour
         if (panelRoot == null) return;
 
         if (visible) Refresh();
+        if (stage != null) stage.SetActive(visible);
         panelRoot.SetActive(visible);
     }
 
