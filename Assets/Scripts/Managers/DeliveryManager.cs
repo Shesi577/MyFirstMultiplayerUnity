@@ -20,6 +20,9 @@ public class DeliveryManager : MonoBehaviour
     private int waitingRecipesMax = 3;
     private int successfulRecipeAmount;
 
+    /// <summary>Points the last successful plate was worth; the round score uses this.</summary>
+    public int LastDeliveryValue { get; private set; }
+
     private void Awake()
     {
         Instance = this;
@@ -38,9 +41,12 @@ public class DeliveryManager : MonoBehaviour
             spawnRecipeTimer = spawnRecipeTimerMax;
             if (waitingRecipeSOList.Count < waitingRecipesMax)
             {
-                RecipeSO waitingRecipeSO = recipeListSO.recipeSOList[UnityEngine.Random.Range(0, recipeListSO.recipeSOList.Count)];
-                waitingRecipeSOList.Add(waitingRecipeSO);
-                OnRecipeSpawned?.Invoke(this, EventArgs.Empty);
+                RecipeSO waitingRecipeSO = PickRecipe();
+                if (waitingRecipeSO != null)
+                {
+                    waitingRecipeSOList.Add(waitingRecipeSO);
+                    OnRecipeSpawned?.Invoke(this, EventArgs.Empty);
+                }
             }
         }
     }
@@ -73,6 +79,7 @@ public class DeliveryManager : MonoBehaviour
                 if (plateContentsMathesRecipe)
                 {
                     successfulRecipeAmount++;
+                    LastDeliveryValue = ValueOf(waitingRecipeSO);
                     waitingRecipeSOList.RemoveAt(i);
                     OnRecipeCompleted?.Invoke(this, EventArgs.Empty);
                     OnDeliverySuccess?.Invoke(this, EventArgs.Empty);
@@ -82,6 +89,46 @@ public class DeliveryManager : MonoBehaviour
         }
 
         OnDeliveryFailed?.Invoke(this, EventArgs.Empty);
+    }
+
+    /// <summary>
+    /// Recipes the current kitchen can serve. Tier 1 is the basic burger, every bought counter
+    /// opens one more tier, so better stations pay with better paid recipes.
+    /// </summary>
+    private RecipeSO PickRecipe()
+    {
+        if (recipeListSO == null || recipeListSO.recipeSOList == null) return null;
+
+        int unlockedTier = KitchenProgress.RecipeTier;
+
+        List<RecipeSO> pool = new List<RecipeSO>();
+        for (int i = 0; i < recipeListSO.recipeSOList.Count; i++)
+        {
+            RecipeSO recipe = recipeListSO.recipeSOList[i];
+            if (recipe == null) continue;
+            if (TierOf(recipe) > unlockedTier) continue;
+            pool.Add(recipe);
+        }
+
+        if (pool.Count == 0) return recipeListSO.recipeSOList.Count > 0 ? recipeListSO.recipeSOList[0] : null;
+
+        return pool[UnityEngine.Random.Range(0, pool.Count)];
+    }
+
+    /// <summary>A burger gets one tier per extra ingredient: 2 -> 1, 3 -> 2, 4 -> 3, 5+ -> 4.</summary>
+    public static int TierOf(RecipeSO recipe)
+    {
+        if (recipe == null || recipe.kitchenObjectSOList == null) return 1;
+
+        return Mathf.Clamp(recipe.kitchenObjectSOList.Count - 1, 1, KitchenProgress.MaxRecipeTier);
+    }
+
+    /// <summary>Every ingredient is worth two points, so a bigger burger pays better.</summary>
+    public static int ValueOf(RecipeSO recipe)
+    {
+        if (recipe == null || recipe.kitchenObjectSOList == null) return 2;
+
+        return Mathf.Max(2, recipe.kitchenObjectSOList.Count * 2);
     }
 
     public List<RecipeSO> GetWaitingRecipeSOList()

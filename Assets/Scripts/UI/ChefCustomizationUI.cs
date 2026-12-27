@@ -7,24 +7,24 @@ using UnityEngine.SceneManagement;
 using UnityEngine.UI;
 
 /// <summary>
-/// Dress up board for the main menu, built like the PEAK customisation screens: the chef stands
-/// on a stage below the panel, the tabs and the badges sit above him, and a red BACK ribbon and
-/// an orange RANDOM ribbon close the frame. Four tabs cover the body colour plus the hat, face
-/// and body items. Everything is stored by <see cref="ChefCustomization"/> and worn by the chef
-/// when a game scene loads.
+/// The locker room: a whole screen of its own where the chef stands in a 3D changing room and the
+/// player dresses him up. Unlike the other panels this one has no board behind the character - the
+/// room is the background, the tabs and the item tray sit on a dark strip at the bottom, and the
+/// title, BACK and RANDOM float in the top corners. Dragging anywhere turns the chef.
 /// </summary>
 public class ChefCustomizationUI : MonoBehaviour
 {
     private const float ReferenceWidth = 1920f;
     private const float ReferenceHeight = 1080f;
 
-    private const float PanelWidth = 960f;
-    private const float PanelHeight = 900f;
     private const float BadgeSize = 112f;
     private const float BadgeGap = 30f;
     private const float BadgeRowPitch = 156f;
-    private const float GridTop = 172f;
-    private const int Columns = 4;
+    private const float GridTop = 748f;
+    private const int Columns = 8;
+
+    private const float TabsY = 676f;
+    private const int SortingOrder = 300;
 
     private const int ColourTab = 0;
 
@@ -39,6 +39,7 @@ public class ChefCustomizationUI : MonoBehaviour
     private static readonly Color PanelBorder = new Color32(242, 227, 198, 255);
     private static readonly Color TabFill = new Color32(40, 47, 90, 255);
     private static readonly Color TabBorder = new Color32(242, 227, 198, 120);
+    private static readonly Color TrayScrim = new Color32(6, 8, 22, 176);
 
     private static ChefCustomizationUI instance;
 
@@ -56,7 +57,10 @@ public class ChefCustomizationUI : MonoBehaviour
     private readonly List<TextMeshProUGUI> tabTexts = new List<TextMeshProUGUI>();
     private readonly List<GameObject> badgeObjects = new List<GameObject>();
     private readonly List<Image> badgeRings = new List<Image>();
-    private readonly List<Texture2D> ownedTextures = new List<Texture2D>();
+    private readonly List<Texture> ownedTextures = new List<Texture>();
+
+    // Menu canvases put away while the room is on screen, so the menu buttons stay out of it.
+    private readonly List<GameObject> hiddenCanvases = new List<GameObject>();
 
     private Sprite panelSprite;
     private Sprite ribbonSprite;
@@ -81,7 +85,7 @@ public class ChefCustomizationUI : MonoBehaviour
     private static void SceneManager_SceneLoaded(Scene scene, LoadSceneMode mode)
     {
         if (FindFirstObjectByType<ChefCustomizationUI>() != null) return;
-        // Only the main menu gets the board; game scenes just wear the saved look.
+        // Only the main menu gets the locker room; game scenes just wear the saved look.
         if (FindFirstObjectByType<MainMenuUI>() == null) return;
 
         GameObject holder = new GameObject("ChefCustomizationUI");
@@ -121,6 +125,7 @@ public class ChefCustomizationUI : MonoBehaviour
         }
         ownedTextures.Clear();
 
+        ShowMenuCanvases();
         if (stage != null) Destroy(stage.gameObject);
         if (canvasRoot != null) Destroy(canvasRoot);
         if (instance == this)
@@ -145,7 +150,7 @@ public class ChefCustomizationUI : MonoBehaviour
 
         Canvas canvas = canvasObject.GetComponent<Canvas>();
         canvas.renderMode = RenderMode.ScreenSpaceOverlay;
-        canvas.sortingOrder = 300;
+        canvas.sortingOrder = SortingOrder;
 
         CanvasScaler scaler = canvasObject.GetComponent<CanvasScaler>();
         scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
@@ -164,17 +169,17 @@ public class ChefCustomizationUI : MonoBehaviour
         rimSprite = CreateRoundedSprite(96, 48, new Color32(0, 0, 0, 0), PanelBorder, 10, false);
         ringSprite = CreateRoundedSprite(96, 48, new Color32(0, 0, 0, 0), Accent, 7, false);
 
-        // 1.55 units of half height fits the chef with the tallest hat on top.
-        stage = ChefPreviewStage.Create(512, 460, 1.55f);
+        // The room itself: a camera that draws the locker room straight to the screen.
+        stage = ChefPreviewStage.CreateStudio();
 
         BuildOpenButton(root);
-        BuildPanel(root);
+        BuildBoard(root);
 
         Refresh();
         SetPanelVisible(false);
     }
 
-    /// <summary>Orange ribbon in the bottom right corner that opens the board.</summary>
+    /// <summary>Orange ribbon in the bottom right corner of the menu that opens the board.</summary>
     private void BuildOpenButton(Transform root)
     {
         RectTransform rect = CreateRect("ChefButton", root);
@@ -193,48 +198,82 @@ public class ChefCustomizationUI : MonoBehaviour
 
         RectTransform label = CreateRect("Label", rect);
         SetTopLeft(label, 88f, 10f, 190f, 64f);
-        TextMeshProUGUI text = AddText(label, "CHEF", 30f, TextMain, TextAlignmentOptions.Left, true);
+        TextMeshProUGUI text = AddText(label, "LOCKER", 30f, TextMain, TextAlignmentOptions.Left, true);
         text.characterSpacing = 4f;
     }
 
-    /// <summary>Panel frame: title, tab ribbons, badge grid, stage view and the bottom ribbons.</summary>
-    private void BuildPanel(Transform root)
+    /// <summary>The whole screen: title plate, corner ribbons, bottom tray and the drag area.</summary>
+    private void BuildBoard(Transform root)
     {
-        RectTransform holder = CreateRect("ChefPanelRoot", root);
+        RectTransform holder = CreateRect("LockerRoom", root);
         Stretch(holder);
         panelRoot = holder.gameObject;
 
-        RectTransform dim = CreateRect("Dim", holder);
-        Stretch(dim);
-        Image dimImage = AddImage(dim, null, Image.Type.Simple, true);
-        dimImage.color = new Color(0f, 0f, 0f, 0.65f);
+        // Invisible full screen catcher: dragging anywhere turns the chef around.
+        RectTransform dragSurface = CreateRect("DragSurface", holder);
+        Stretch(dragSurface);
+        Image dragImage = AddImage(dragSurface, null, Image.Type.Simple, true);
+        dragImage.color = new Color(0f, 0f, 0f, 0f);
 
-        Button dimButton = dim.gameObject.AddComponent<Button>();
-        dimButton.targetGraphic = dimImage;
-        dimButton.transition = Selectable.Transition.None;
-        dimButton.onClick.AddListener(() => SetPanelVisible(false));
+        UIDragHandler drag = dragSurface.gameObject.AddComponent<UIDragHandler>();
+        drag.onDrag = data =>
+        {
+            if (stage != null) stage.Rotate(-data.delta.x * 0.6f);
+        };
 
-        RectTransform panel = CreateRect("Panel", holder);
-        SetCentered(panel, 0f, 0f, PanelWidth, PanelHeight);
-        AddImage(panel, panelSprite, Image.Type.Sliced, true);
+        // Top left: title plate with the tab hint under it.
+        RectTransform titlePlate = CreateRect("TitlePlate", holder);
+        SetTopLeft(titlePlate, 36f, 28f, 560f, 112f);
+        AddImage(titlePlate, panelSprite, Image.Type.Sliced, false);
 
-        RectTransform title = CreateRect("Title", panel);
-        SetTopLeft(title, 0f, 14f, PanelWidth, 60f);
-        TextMeshProUGUI titleText = AddText(title, "CHEF", 50f, TextMain, TextAlignmentOptions.Center, true);
-        titleText.characterSpacing = 10f;
+        RectTransform title = CreateRect("Title", titlePlate);
+        SetTopLeft(title, 28f, 14f, 500f, 56f);
+        TextMeshProUGUI titleText = AddText(title, "LOCKER ROOM", 44f, TextMain, TextAlignmentOptions.Left, true);
+        titleText.characterSpacing = 8f;
 
-        RectTransform subtitle = CreateRect("Subtitle", panel);
-        SetTopLeft(subtitle, 0f, 76f, PanelWidth, 24f);
-        subtitleLabel = AddText(subtitle, "PICK A COLOUR", 18f, TextMutedColor, TextAlignmentOptions.Center, true);
-        subtitleLabel.characterSpacing = 6f;
+        RectTransform subtitle = CreateRect("Subtitle", titlePlate);
+        SetTopLeft(subtitle, 30f, 72f, 500f, 26f);
+        subtitleLabel = AddText(subtitle, "PICK A COLOUR", 20f, TextMutedColor, TextAlignmentOptions.Left, true);
+        subtitleLabel.characterSpacing = 5f;
 
-        BuildTabs(panel);
+        // Top right: RANDOM and BACK.
+        RectTransform random = CreateRect("RandomButton", holder);
+        SetTopLeft(random, ReferenceWidth - 260f - 220f, 40f, 200f, 60f);
+        MakeButton(random, ribbonSprite, Randomize);
 
-        gridRoot = CreateRect("Grid", panel);
-        SetTopLeft(gridRoot, 0f, 0f, PanelWidth, PanelHeight);
+        RectTransform randomLabel = CreateRect("Label", random);
+        Stretch(randomLabel);
+        TextMeshProUGUI randomText = AddText(randomLabel, "RANDOM", 24f, TextMain, TextAlignmentOptions.Center, true);
+        randomText.characterSpacing = 6f;
 
-        BuildStageView(panel);
-        BuildBottomButtons(panel);
+        RectTransform back = CreateRect("BackButton", holder);
+        SetTopLeft(back, ReferenceWidth - 260f, 40f, 200f, 60f);
+        MakeButton(back, backRibbonSprite, () => SetPanelVisible(false));
+
+        RectTransform backLabel = CreateRect("Label", back);
+        Stretch(backLabel);
+        TextMeshProUGUI backText = AddText(backLabel, "BACK", 24f, TextMain, TextAlignmentOptions.Center, true);
+        backText.characterSpacing = 8f;
+
+        // Bottom strip keeps the tabs and the badges readable over the room.
+        RectTransform scrim = CreateRect("Scrim", holder);
+        scrim.anchorMin = new Vector2(0f, 0f);
+        scrim.anchorMax = new Vector2(1f, 0f);
+        scrim.pivot = new Vector2(0.5f, 0f);
+        scrim.anchoredPosition = Vector2.zero;
+        scrim.sizeDelta = new Vector2(0f, 400f);
+        Image scrimImage = AddImage(scrim, null, Image.Type.Simple, false);
+        scrimImage.color = TrayScrim;
+
+        BuildTabs(holder);
+
+        gridRoot = CreateRect("Grid", holder);
+        SetTopLeft(gridRoot, 0f, 0f, ReferenceWidth, ReferenceHeight);
+
+        RectTransform hint = CreateRect("Hint", holder);
+        SetTopLeft(hint, 0f, 1000f, ReferenceWidth, 24f);
+        TextMeshProUGUI hintText = AddText(hint, "DRAG ANYWHERE TO TURN THE CHEF", 16f, TextMutedColor, TextAlignmentOptions.Center, true);
+        hintText.characterSpacing = 6f;
     }
 
     /// <summary>Colour, hat, face and body tabs, drawn as small ribbons.</summary>
@@ -248,7 +287,7 @@ public class ChefCustomizationUI : MonoBehaviour
         float gap = 14f;
         int count = ChefCustomization.SlotLabels.Length + 1;
         float total = count * width + (count - 1) * gap;
-        float startX = (PanelWidth - total) * 0.5f;
+        float startX = (ReferenceWidth - total) * 0.5f;
 
         for (int i = 0; i < count; i++)
         {
@@ -256,7 +295,7 @@ public class ChefCustomizationUI : MonoBehaviour
             string label = i == ColourTab ? "COLOUR" : ChefCustomization.SlotLabels[i - 1];
 
             RectTransform tab = CreateRect("Tab_" + label, panel);
-            SetTopLeft(tab, startX + i * (width + gap), 106f, width, height);
+            SetTopLeft(tab, startX + i * (width + gap), TabsY, width, height);
 
             Button button = MakeButton(tab, tabSprite, () => SetTab(index));
             Image image = button.targetGraphic as Image;
@@ -270,55 +309,7 @@ public class ChefCustomizationUI : MonoBehaviour
         }
     }
 
-    /// <summary>The chef on his little stage, turned by dragging with the mouse.</summary>
-    private void BuildStageView(Transform panel)
-    {
-        RectTransform frame = CreateRect("StageFrame", panel);
-        SetTopLeft(frame, (PanelWidth - 400f) * 0.5f, 492f, 400f, 360f);
-        AddImage(frame, panelSprite, Image.Type.Sliced, false);
-
-        RectTransform view = CreateRect("StageView", frame);
-        SetTopLeft(view, 10f, 10f, 380f, 340f);
-
-        RawImage rawImage = view.gameObject.AddComponent<RawImage>();
-        rawImage.texture = stage != null ? stage.Texture : null;
-        rawImage.color = Color.white;
-        rawImage.raycastTarget = true;
-
-        UIDragHandler drag = view.gameObject.AddComponent<UIDragHandler>();
-        drag.onDrag = data =>
-        {
-            if (stage != null) stage.Rotate(-data.delta.x * 0.6f);
-        };
-
-        RectTransform hint = CreateRect("Hint", panel);
-        SetTopLeft(hint, (PanelWidth - 400f) * 0.5f, 858f, 400f, 20f);
-        TextMeshProUGUI hintText = AddText(hint, "DRAG TO TURN", 15f, TextMutedColor, TextAlignmentOptions.Center, true);
-        hintText.characterSpacing = 5f;
-    }
-
-    private void BuildBottomButtons(Transform panel)
-    {
-        RectTransform back = CreateRect("BackButton", panel);
-        SetTopLeft(back, 44f, 612f, 200f, 60f);
-        MakeButton(back, backRibbonSprite, () => SetPanelVisible(false));
-
-        RectTransform backLabel = CreateRect("Label", back);
-        Stretch(backLabel);
-        TextMeshProUGUI backText = AddText(backLabel, "BACK", 24f, TextMain, TextAlignmentOptions.Center, true);
-        backText.characterSpacing = 8f;
-
-        RectTransform random = CreateRect("RandomButton", panel);
-        SetTopLeft(random, PanelWidth - 244f, 612f, 200f, 60f);
-        MakeButton(random, ribbonSprite, Randomize);
-
-        RectTransform randomLabel = CreateRect("Label", random);
-        Stretch(randomLabel);
-        TextMeshProUGUI randomText = AddText(randomLabel, "RANDOM", 24f, TextMain, TextAlignmentOptions.Center, true);
-        randomText.characterSpacing = 6f;
-    }
-
-    // ================================================================== badge grid
+    // ================================================================== badge tray
 
     private void SetTab(int tab)
     {
@@ -334,7 +325,7 @@ public class ChefCustomizationUI : MonoBehaviour
         RefreshTabs();
     }
 
-    /// <summary>Clears the grid and lays out the picks of the active tab.</summary>
+    /// <summary>Clears the tray and lays out the picks of the active tab in one row of eight.</summary>
     private void RebuildGrid()
     {
         for (int i = 0; i < badgeObjects.Count; i++)
@@ -348,10 +339,8 @@ public class ChefCustomizationUI : MonoBehaviour
         if (gridRoot == null) return;
 
         int count = CountForTab(activeTab);
-        int rows = Mathf.Max(1, Mathf.CeilToInt(count / (float)Columns));
         float width = Columns * BadgeSize + (Columns - 1) * BadgeGap;
-        float startX = (PanelWidth - width) * 0.5f;
-        float startY = rows == 1 ? GridTop + 58f : GridTop;
+        float startX = (ReferenceWidth - width) * 0.5f;
 
         for (int i = 0; i < count; i++)
         {
@@ -363,7 +352,7 @@ public class ChefCustomizationUI : MonoBehaviour
             SetTopLeft(
                 badge,
                 startX + column * (BadgeSize + BadgeGap),
-                startY + row * BadgeRowPitch,
+                GridTop + row * BadgeRowPitch,
                 BadgeSize,
                 BadgeSize);
             badgeObjects.Add(badge.gameObject);
@@ -428,7 +417,7 @@ public class ChefCustomizationUI : MonoBehaviour
 
         if (activeTab != ColourTab && index > 0) AchievementsTracker.ReportCosmeticPick();
 
-        // Only the rings and the model change, so the grid itself can stay.
+        // Only the rings and the model change, so the tray itself can stay.
         RefreshDot();
         RefreshSelection();
         RefreshStage();
@@ -537,6 +526,42 @@ public class ChefCustomizationUI : MonoBehaviour
         if (openButton != null) openButton.SetActive(!visible);
         panelRoot.SetActive(visible);
         BoardOpen = visible;
+
+        if (visible) HideMenuCanvases();
+        else ShowMenuCanvases();
+    }
+
+    /// <summary>
+    /// The room is drawn by its own camera, so any overlay canvas of the menu would float on top
+    /// of it. They are switched off while the board is open and brought back on the way out.
+    /// </summary>
+    private void HideMenuCanvases()
+    {
+        ShowMenuCanvases();
+
+        Canvas[] canvases = FindObjectsByType<Canvas>(FindObjectsSortMode.None);
+        for (int i = 0; i < canvases.Length; i++)
+        {
+            Canvas canvas = canvases[i];
+            if (canvas == null || canvas.gameObject == canvasRoot) continue;
+            if (canvas.renderMode != RenderMode.ScreenSpaceOverlay) continue;
+            // Banners drawn above the board (the award toast) stay on screen.
+            if (canvas.sortingOrder > SortingOrder) continue;
+            if (!canvas.gameObject.activeSelf) continue;
+
+            canvas.gameObject.SetActive(false);
+            hiddenCanvases.Add(canvas.gameObject);
+        }
+    }
+
+    private void ShowMenuCanvases()
+    {
+        for (int i = 0; i < hiddenCanvases.Count; i++)
+        {
+            if (hiddenCanvases[i] != null) hiddenCanvases[i].SetActive(true);
+        }
+
+        hiddenCanvases.Clear();
     }
 
     // ================================================================== ui helpers
@@ -555,15 +580,6 @@ public class ChefCustomizationUI : MonoBehaviour
         rect.anchorMax = new Vector2(0f, 1f);
         rect.pivot = new Vector2(0f, 1f);
         rect.anchoredPosition = new Vector2(x, -y);
-        rect.sizeDelta = new Vector2(width, height);
-    }
-
-    private static void SetCentered(RectTransform rect, float x, float y, float width, float height)
-    {
-        rect.anchorMin = new Vector2(0.5f, 0.5f);
-        rect.anchorMax = new Vector2(0.5f, 0.5f);
-        rect.pivot = new Vector2(0.5f, 0.5f);
-        rect.anchoredPosition = new Vector2(x, y);
         rect.sizeDelta = new Vector2(width, height);
     }
 

@@ -107,13 +107,13 @@ public class CounterManagementUI : MonoBehaviour
 
     private static readonly CounterDefinition[] Definitions =
     {
-        new CounterDefinition("CLEAR", typeof(ClearCounter), 2),
-        new CounterDefinition("CONTAINER", typeof(ContainerCounter), 3),
-        new CounterDefinition("CUTTING", typeof(CuttingCounter), 4),
-        new CounterDefinition("STOVE", typeof(StoveCounter), 4),
-        new CounterDefinition("PLATES", typeof(PlatesCounter), 3),
-        new CounterDefinition("TRASH", typeof(TrashCounter), 2),
-        new CounterDefinition("DELIVERY", typeof(DeliveryCounter), 6),
+        new CounterDefinition("CLEAR", typeof(ClearCounter), 4),
+        new CounterDefinition("CONTAINER", typeof(ContainerCounter), 6),
+        new CounterDefinition("CUTTING", typeof(CuttingCounter), 9),
+        new CounterDefinition("STOVE", typeof(StoveCounter), 12),
+        new CounterDefinition("PLATES", typeof(PlatesCounter), 8),
+        new CounterDefinition("TRASH", typeof(TrashCounter), 3),
+        new CounterDefinition("DELIVERY", typeof(DeliveryCounter), 15),
     };
 
     // ------------------------------------------------------------------ runtime state
@@ -132,6 +132,9 @@ public class CounterManagementUI : MonoBehaviour
 
     private readonly List<ShopItem> shopItems = new List<ShopItem>();
     private readonly List<BaseCounter> countersInKitchen = new List<BaseCounter>();
+
+    // Bought counters with their saved spots; this is the kitchen that survives a reload.
+    private List<KitchenProgress.PlacedCounter> kitchenLayout = new List<KitchenProgress.PlacedCounter>();
     private readonly List<Texture2D> ownedTextures = new List<Texture2D>();
 
     private Canvas canvas;
@@ -164,6 +167,12 @@ public class CounterManagementUI : MonoBehaviour
     private GameObject gameOverDimRoot;
     private TextMeshProUGUI hudPointsLabel;
     private TextMeshProUGUI panelPointsLabel;
+    private TextMeshProUGUI roundLabel;
+    private TextMeshProUGUI shopTitleLabel;
+    private TextMeshProUGUI gameOverTitleLabel;
+    private TextMeshProUGUI gameOverScoreTitle;
+    private TextMeshProUGUI gameOverHintLabel;
+    private TextMeshProUGUI restartLabel;
     private TextMeshProUGUI selectedLabel;
     private TextMeshProUGUI statusLabel;
     private TextMeshProUGUI deliveredLabel;
@@ -213,9 +222,11 @@ public class CounterManagementUI : MonoBehaviour
         if (gameManager != null) gameManager.OnStateChanged += GameManager_OnStateChanged;
 
         if (gridStep <= 0.01f) gridStep = 1.5f;
-        points = Mathf.Max(0, startingPoints);
+        KitchenProgress.EnsureStartingPoints(Mathf.Max(0, startingPoints));
+        points = KitchenProgress.Points;
 
         BuildBlueprints();
+        RestoreKitchen();
         RefreshCounterList();
         BuildInterface();
         RefreshInterface();
@@ -238,6 +249,7 @@ public class CounterManagementUI : MonoBehaviour
         }
         ownedTextures.Clear();
 
+        SyncKitchenLayoutPositions();
         SaveLayout();
         if (canvasRoot != null) Destroy(canvasRoot);
         if (selectionRoot != null) Destroy(selectionRoot);
@@ -408,6 +420,7 @@ public class CounterManagementUI : MonoBehaviour
         draggedCounter = null;
 
         Physics.SyncTransforms();
+        SyncKitchenLayoutPositions();
         UpdateSelectionMarker(true);
     }
 
@@ -465,7 +478,15 @@ public class CounterManagementUI : MonoBehaviour
 
     private void DeliveryManager_OnDeliverySuccess(object sender, EventArgs e)
     {
-        points += Mathf.Max(0, pointsPerDelivery);
+        // A plate is worth two points per ingredient, and bigger recipes only appear once the
+        // kitchen owns the stations for them.
+        int value = deliveryManager != null ? deliveryManager.LastDeliveryValue : 0;
+        if (value <= 0) value = Mathf.Max(1, pointsPerDelivery);
+
+        points += value;
+        KitchenProgress.SetPoints(points);
+        KitchenProgress.AddScore(value);
+
         RefreshInterface();
     }
 
@@ -562,11 +583,34 @@ public class CounterManagementUI : MonoBehaviour
         if (!visible) return;
 
         SetHudVisible(false);
+        bool cleared = KitchenProgress.LastRoundCleared;
+
         if (deliveredLabel != null)
         {
-            deliveredLabel.text = deliveryManager != null
-                ? deliveryManager.GetSuccessfulRecipeAmount().ToString()
-                : "0";
+            deliveredLabel.text = KitchenProgress.LastRoundScore + " / " + KitchenProgress.LastRoundTarget;
+        }
+
+        if (gameOverTitleLabel != null)
+        {
+            gameOverTitleLabel.text = cleared ? "ROUND CLEARED" : "ROUND FAILED";
+            gameOverTitleLabel.color = cleared ? Accent : TextMain;
+        }
+
+        if (gameOverScoreTitle != null)
+        {
+            gameOverScoreTitle.text = "ROUND " + KitchenProgress.LastRoundNumber + " SCORE";
+        }
+
+        if (gameOverHintLabel != null)
+        {
+            gameOverHintLabel.text = cleared
+                ? "BONUS +" + KitchenProgress.LastRoundBonus + " POINTS  ·  ROUND " + KitchenProgress.Round + " IS LONGER AND PAYS MORE"
+                : "REACH " + KitchenProgress.LastRoundTarget + " POINTS TO CLEAR THIS ROUND";
+        }
+
+        if (restartLabel != null)
+        {
+            restartLabel.text = cleared ? "NEXT ROUND" : "TRY AGAIN";
         }
     }
 
@@ -654,7 +698,19 @@ public class CounterManagementUI : MonoBehaviour
         counter.SetActive(true);
 
         points -= item.Definition.Price;
+        KitchenProgress.SetPoints(points);
         AchievementsTracker.ReportPurchase();
+
+        int slot = KitchenProgress.NextSlot(kitchenLayout, item.Definition.Label);
+        kitchenLayout.Add(new KitchenProgress.PlacedCounter(
+            item.Definition.Label,
+            slot,
+            new Vector3(counter.transform.position.x, 0f, counter.transform.position.z)));
+
+        KitchenCounterTag tag = counter.GetComponent<KitchenCounterTag>();
+        if (tag == null) tag = counter.AddComponent<KitchenCounterTag>();
+        tag.Setup(item.Definition.Label, slot);
+        SaveKitchenLayout();
         SetStatus(string.Empty, false);
         RefreshCounterList();
         RefreshInterface();
@@ -774,6 +830,79 @@ public class CounterManagementUI : MonoBehaviour
         return "COUNTER";
     }
 
+    // ================================================================== saved kitchen
+
+    /// <summary>Rebuilds every counter the player bought earlier, at its saved spot.</summary>
+    private void RestoreKitchen()
+    {
+        kitchenLayout = KitchenProgress.LoadLayout();
+        if (kitchenLayout.Count == 0) return;
+
+        for (int i = 0; i < kitchenLayout.Count; i++)
+        {
+            KitchenProgress.PlacedCounter placed = kitchenLayout[i];
+            if (placed == null) continue;
+
+            ShopItem item = FindShopItem(placed.Label);
+            if (item == null || item.Blueprint == null) continue;
+
+            GameObject counter = Instantiate(
+                item.Blueprint,
+                placed.Position,
+                item.Blueprint.transform.rotation,
+                item.Blueprint.transform.parent);
+
+            counter.name = placed.Label + " COUNTER";
+            counter.SetActive(true);
+
+            KitchenCounterTag tag = counter.GetComponent<KitchenCounterTag>();
+            if (tag == null) tag = counter.AddComponent<KitchenCounterTag>();
+            tag.Setup(placed.Label, placed.Slot);
+        }
+    }
+
+    private ShopItem FindShopItem(string label)
+    {
+        for (int i = 0; i < shopItems.Count; i++)
+        {
+            if (shopItems[i] != null && shopItems[i].Definition.Label == label) return shopItems[i];
+        }
+
+        return null;
+    }
+
+    /// <summary>Copies the live positions of the bought counters back into the saved layout.</summary>
+    private void SyncKitchenLayoutPositions()
+    {
+        if (kitchenLayout == null) return;
+
+        KitchenCounterTag[] tags = FindObjectsByType<KitchenCounterTag>(FindObjectsSortMode.None);
+        for (int i = 0; i < tags.Length; i++)
+        {
+            KitchenCounterTag tag = tags[i];
+            if (tag == null) continue;
+
+            for (int j = 0; j < kitchenLayout.Count; j++)
+            {
+                KitchenProgress.PlacedCounter placed = kitchenLayout[j];
+                if (placed == null) continue;
+                if (placed.Label != tag.Label || placed.Slot != tag.Slot) continue;
+
+                placed.Position = new Vector3(tag.transform.position.x, 0f, tag.transform.position.z);
+                break;
+            }
+        }
+
+        SaveKitchenLayout();
+    }
+
+    private void SaveKitchenLayout()
+    {
+        if (kitchenLayout == null) return;
+
+        KitchenProgress.SaveLayout(kitchenLayout);
+    }
+
     // ================================================================== blueprint counters
 
     private void BuildBlueprints()
@@ -829,6 +958,18 @@ public class CounterManagementUI : MonoBehaviour
         if (hudPointsLabel != null) hudPointsLabel.text = pointsText;
         if (panelPointsLabel != null) panelPointsLabel.text = pointsText;
         AchievementsTracker.ReportPoints(points);
+
+        if (roundLabel != null)
+        {
+            roundLabel.text = "ROUND " + KitchenProgress.Round
+                + "   ·   " + KitchenProgress.Score + " / " + KitchenProgress.Target
+                + "   ·   TIER " + KitchenProgress.RecipeTier;
+        }
+
+        if (shopTitleLabel != null)
+        {
+            shopTitleLabel.text = "SHOP  ·  TIER " + KitchenProgress.RecipeTier;
+        }
         if (selectedLabel != null) selectedLabel.text = selected != null ? LabelFor(selected) : "-";
 
         for (int i = 0; i < shopItems.Count; i++)
@@ -930,6 +1071,20 @@ public class CounterManagementUI : MonoBehaviour
         SetTopLeft(labelRect, 200f, 14f, 180f, 64f);
         TextMeshProUGUI hudLabel = AddText(labelRect, "COUNTERS", 22f, TextMuted, TextAlignmentOptions.Right, true);
         hudLabel.characterSpacing = 4f;
+
+        // Round tracker right under the purse: how far the shift is towards its target.
+        RectTransform roundPill = CreateRect("RoundPill", hud);
+        roundPill.anchorMin = new Vector2(0.5f, 1f);
+        roundPill.anchorMax = new Vector2(0.5f, 1f);
+        roundPill.pivot = new Vector2(0.5f, 1f);
+        roundPill.anchoredPosition = new Vector2(0f, -122f);
+        roundPill.sizeDelta = new Vector2(440f, 40f);
+        AddImage(roundPill, pillSprite, Image.Type.Sliced, false);
+
+        RectTransform roundValue = CreateRect("Value", roundPill);
+        Stretch(roundValue);
+        roundLabel = AddText(roundValue, string.Empty, 20f, TextMain, TextAlignmentOptions.Center, true);
+        roundLabel.characterSpacing = 3f;
     }
 
     private void BuildPanel(Transform root)
@@ -1020,16 +1175,16 @@ public class CounterManagementUI : MonoBehaviour
 
         RectTransform shopTitle = CreateRect("ShopTitle", shopCard);
         SetTopLeft(shopTitle, 24f, 12f, 300f, 24f);
-        TextMeshProUGUI shopTitleText = AddText(shopTitle, "SHOP", 20f, TextMuted, TextAlignmentOptions.Left, true);
-        shopTitleText.characterSpacing = 6f;
+        shopTitleLabel = AddText(shopTitle, "SHOP", 20f, TextMuted, TextAlignmentOptions.Left, true);
+        shopTitleLabel.characterSpacing = 6f;
 
         RectTransform statusRect = CreateRect("Status", shopCard);
         SetTopLeft(statusRect, 320f, 12f, 352f, 24f);
         statusLabel = AddText(statusRect, string.Empty, 20f, Accent, TextAlignmentOptions.Right, false);
 
         float itemWidth = 656f;
-        float itemHeight = 46f;
-        float rowGap = 4f;
+        float itemHeight = 40f;
+        float rowGap = 2f;
         float startX = 20f;
         float startY = 40f;
 
@@ -1371,16 +1526,16 @@ public class CounterManagementUI : MonoBehaviour
 
         RectTransform nameRect = CreateRect("Name", card);
         SetTopLeft(nameRect, 18f, 0f, width - 190f, height);
-        AddText(nameRect, item.Definition.Label, 26f, TextMain, TextAlignmentOptions.Left, true);
+        AddText(nameRect, item.Definition.Label, 24f, TextMain, TextAlignmentOptions.Left, true);
 
         RectTransform buyRect = CreateRect("Buy", card);
-        SetTopLeft(buyRect, width - 16f - 130f, (height - 38f) * 0.5f, 130f, 38f);
+        SetTopLeft(buyRect, width - 16f - 130f, (height - 34f) * 0.5f, 130f, 34f);
 
         item.BuyButton = MakeButton(buyRect, accentButtonSprite, ButtonColors(), () => BuyCounter(item));
 
         RectTransform buyLabelRect = CreateRect("Label", buyRect);
         Stretch(buyLabelRect);
-        item.BuyLabel = AddText(buyLabelRect, "BUY " + item.Definition.Price, 22f, TextOnAccent, TextAlignmentOptions.Center, true);
+        item.BuyLabel = AddText(buyLabelRect, "BUY " + item.Definition.Price, 20f, TextOnAccent, TextAlignmentOptions.Center, true);
     }
 
     private void BuildGameOver(Transform root)
@@ -1398,8 +1553,8 @@ public class CounterManagementUI : MonoBehaviour
 
         RectTransform title = CreateRect("Title", card);
         SetTopLeft(title, 0f, 46f, 900f, 110f);
-        TextMeshProUGUI gameOverTitle = AddText(title, "GAME OVER", 78f, TextMain, TextAlignmentOptions.Center, true);
-        gameOverTitle.characterSpacing = 6f;
+        gameOverTitleLabel = AddText(title, "ROUND OVER", 74f, TextMain, TextAlignmentOptions.Center, true);
+        gameOverTitleLabel.characterSpacing = 6f;
 
         RectTransform accentLine = CreateRect("AccentLine", card);
         SetTopLeft(accentLine, 390f, 162f, 120f, 6f);
@@ -1407,21 +1562,26 @@ public class CounterManagementUI : MonoBehaviour
 
         RectTransform deliveredTitle = CreateRect("DeliveredTitle", card);
         SetTopLeft(deliveredTitle, 0f, 176f, 900f, 40f);
-        TextMeshProUGUI deliveredText = AddText(deliveredTitle, "DELIVERED", 26f, TextMuted, TextAlignmentOptions.Center, true);
-        deliveredText.characterSpacing = 8f;
+        gameOverScoreTitle = AddText(deliveredTitle, "ROUND SCORE", 26f, TextMuted, TextAlignmentOptions.Center, true);
+        gameOverScoreTitle.characterSpacing = 8f;
 
         RectTransform deliveredValue = CreateRect("DeliveredValue", card);
-        SetTopLeft(deliveredValue, 0f, 214f, 900f, 120f);
-        deliveredLabel = AddText(deliveredValue, "0", 96f, TextMain, TextAlignmentOptions.Center, true);
+        SetTopLeft(deliveredValue, 0f, 210f, 900f, 110f);
+        deliveredLabel = AddText(deliveredValue, "0 / 0", 88f, TextMain, TextAlignmentOptions.Center, true);
+
+        RectTransform hintRect = CreateRect("Hint", card);
+        SetTopLeft(hintRect, 60f, 322f, 780f, 40f);
+        gameOverHintLabel = AddText(hintRect, string.Empty, 22f, TextMuted, TextAlignmentOptions.Center, true);
+        gameOverHintLabel.characterSpacing = 4f;
 
         RectTransform restartRect = CreateRect("RestartButton", card);
-        SetTopLeft(restartRect, 190f, 384f, 520f, 116f);
+        SetTopLeft(restartRect, 190f, 390f, 520f, 110f);
         MakeButton(restartRect, accentButtonSprite, ButtonColors(), RestartGame);
 
-        RectTransform restartLabel = CreateRect("Label", restartRect);
-        Stretch(restartLabel);
-        TextMeshProUGUI restartText = AddText(restartLabel, "RESTART", 46f, TextOnAccent, TextAlignmentOptions.Center, true);
-        restartText.characterSpacing = 8f;
+        RectTransform restartLabelRect = CreateRect("Label", restartRect);
+        Stretch(restartLabelRect);
+        restartLabel = AddText(restartLabelRect, "NEXT ROUND", 44f, TextOnAccent, TextAlignmentOptions.Center, true);
+        restartLabel.characterSpacing = 6f;
     }
 
     private void AddTriangle(RectTransform parent, float buttonSize, float rotation)
