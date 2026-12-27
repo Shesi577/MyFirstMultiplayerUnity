@@ -145,6 +145,11 @@ public class CounterManagementUI : MonoBehaviour
     private bool cameraDefaultCaptured;
     private bool cameraMoving;
     private float cameraBlend;
+
+    // A short forced hold after the flight home, so nothing can leave the camera up in the air.
+    private const int CameraRestoreHoldFrames = 12;
+    private bool cameraReturningToDefault;
+    private int cameraRestoreHold;
     private Vector3 cameraFromPosition;
     private Quaternion cameraFromRotation;
     private Vector3 cameraToPosition;
@@ -546,6 +551,14 @@ public class CounterManagementUI : MonoBehaviour
 
         if (visible)
         {
+            // Remember the gameplay angle right before the camera flies away, so closing the
+            // screen puts the player back exactly where he was standing.
+            if (!cameraMoving)
+            {
+                cameraDefaultCaptured = false;
+                CaptureDefaultCamera();
+            }
+
             RefreshInterface();
             ResetTopView();
             EnterTopView();
@@ -1288,6 +1301,10 @@ public class CounterManagementUI : MonoBehaviour
         if (worldCamera == null) worldCamera = Camera.main;
         if (worldCamera == null) return;
 
+        // Opened again while the camera still travels home: the top view wins this time.
+        cameraReturningToDefault = false;
+        cameraRestoreHold = 0;
+
         CaptureDefaultCamera();
 
         float tanHalf = Mathf.Tan(worldCamera.fieldOfView * 0.5f * Mathf.Deg2Rad);
@@ -1332,17 +1349,21 @@ public class CounterManagementUI : MonoBehaviour
         topViewTilt = 0f;
     }
 
+    /// <summary>
+    /// Flies the camera back to the gameplay angle. Called whenever the screen closes, so the
+    /// kitchen is never left in the top down view.
+    /// </summary>
     private void ExitTopView()
     {
-        if (worldCamera == null || !cameraDefaultCaptured) return;
+        if (worldCamera == null) worldCamera = Camera.main;
+        if (worldCamera == null) return;
 
-        Transform cameraTransform = worldCamera.transform;
-        if (Vector3.SqrMagnitude(cameraTransform.position - cameraDefaultPosition) < 0.0001f &&
-            Quaternion.Angle(cameraTransform.rotation, cameraDefaultRotation) < 0.1f)
-        {
-            return;
-        }
+        // The pose is normally captured in Start. Capture it now as a fallback, so an early close
+        // (or a missed main camera) can never leave the view stuck above the kitchen.
+        if (!cameraDefaultCaptured) CaptureDefaultCamera();
+        if (!cameraDefaultCaptured) return;
 
+        cameraReturningToDefault = true;
         StartCameraMove(cameraDefaultPosition, cameraDefaultRotation);
     }
 
@@ -1435,7 +1456,11 @@ public class CounterManagementUI : MonoBehaviour
 
     private void UpdateCameraMove()
     {
-        if (!cameraMoving) return;
+        if (!cameraMoving)
+        {
+            HoldCameraRestore();
+            return;
+        }
 
         if (worldCamera == null)
         {
@@ -1451,7 +1476,40 @@ public class CounterManagementUI : MonoBehaviour
         cameraTransform.position = Vector3.Lerp(cameraFromPosition, cameraToPosition, eased);
         cameraTransform.rotation = Quaternion.Slerp(cameraFromRotation, cameraToRotation, eased);
 
-        if (cameraBlend >= 1f) cameraMoving = false;
+        if (cameraBlend < 1f) return;
+
+        cameraMoving = false;
+        cameraTransform.position = cameraToPosition;
+        cameraTransform.rotation = cameraToRotation;
+
+        if (!cameraReturningToDefault) return;
+
+        cameraReturningToDefault = false;
+        cameraRestoreHold = CameraRestoreHoldFrames;
+    }
+
+    /// <summary>
+    /// Keeps the camera on the gameplay angle for a few frames after the flight home. If anything
+    /// nudges the camera in that window, the pose is put back, so the view can never stay above.
+    /// </summary>
+    private void HoldCameraRestore()
+    {
+        if (cameraRestoreHold <= 0) return;
+        if (worldCamera == null || !cameraDefaultCaptured)
+        {
+            cameraRestoreHold = 0;
+            return;
+        }
+
+        cameraRestoreHold--;
+
+        Transform cameraTransform = worldCamera.transform;
+        bool moved = Vector3.SqrMagnitude(cameraTransform.position - cameraDefaultPosition) > 0.000001f;
+        bool turned = Quaternion.Angle(cameraTransform.rotation, cameraDefaultRotation) > 0.05f;
+        if (!moved && !turned) return;
+
+        cameraTransform.position = cameraDefaultPosition;
+        cameraTransform.rotation = cameraDefaultRotation;
     }
 
     // ================================================================== window layout

@@ -65,6 +65,13 @@ public sealed class ChefPreviewStage : MonoBehaviour
     {
         if (stageCamera != null) stageCamera.enabled = active;
         if (roomRoot != null && roomRoot.activeSelf != active) roomRoot.SetActive(active);
+
+        if (active) return;
+
+        // Board closed: hand the screen straight back to the menu camera, so the view can never
+        // stay on the empty locker room.
+        Camera menuCamera = Camera.main;
+        if (menuCamera != null && !menuCamera.enabled) menuCamera.enabled = true;
     }
 
     private void Build()
