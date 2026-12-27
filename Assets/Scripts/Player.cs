@@ -30,7 +30,6 @@ public class Player : MonoBehaviour, IKitchenObjectParent
         }
 
         Instance = this;
-        gameObject.AddComponent<CounterManagementUI>();
     }
 
     private void Start()
@@ -168,6 +167,12 @@ public class Player : MonoBehaviour, IKitchenObjectParent
     }
 
     public BaseCounter GetSelectedCounter() => selectedCounter;
+
+    /// <summary>Lets the counter management UI highlight (or clear) the counter it is working with.</summary>
+    public void SelectCounter(BaseCounter counter)
+    {
+        SetSelectedCounter(counter);
+    }
 
     private void OnDestroy()
     {
