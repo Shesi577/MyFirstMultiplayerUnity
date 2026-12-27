@@ -12,7 +12,7 @@ using UnityEngine.UI;
 /// Counter management screen.
 /// Lets the player rearrange the counters inside the kitchen and buy brand new counters
 /// with points earned from delivered recipes. The whole interface is generated at runtime
-/// (green style that matches the kitchen UI), so no prefab or scene wiring is required.
+/// (graphite and amber style), so no prefab or scene wiring is required.
 /// The panel is a floating window: drag its title bar to move it and drag the grip in the
 /// bottom right corner to scale it. The position and the size are remembered in PlayerPrefs,
 /// so the window stays where the player put it and never covers the counters by accident.
@@ -56,12 +56,23 @@ public class CounterManagementUI : MonoBehaviour
     private const string PanelScaleKey = "CounterManagement.PanelScale";
 
     // ------------------------------------------------------------------ palette
-    private static readonly Color Accent = new Color32(104, 217, 54, 255);
-    private static readonly Color AccentDark = new Color32(56, 116, 40, 255);
-    private static readonly Color TextMain = new Color32(234, 251, 224, 255);
-    private static readonly Color TextMuted = new Color32(150, 186, 136, 255);
-    private static readonly Color TextOnAccent = new Color32(12, 28, 8, 255);
-    private static readonly Color Danger = new Color32(255, 108, 88, 255);
+    private static readonly Color Accent = new Color32(255, 179, 64, 255);
+    private static readonly Color AccentSoft = new Color32(255, 214, 150, 255);
+    private static readonly Color TextMain = new Color32(247, 242, 233, 255);
+    private static readonly Color TextMuted = new Color32(170, 158, 143, 255);
+    private static readonly Color TextOnAccent = new Color32(32, 22, 8, 255);
+    private static readonly Color Danger = new Color32(255, 104, 84, 255);
+
+    private static readonly Color PanelFill = new Color32(18, 18, 19, 252);
+    private static readonly Color PanelBorder = new Color32(86, 75, 60, 255);
+    private static readonly Color HeaderFill = new Color32(35, 33, 30, 255);
+    private static readonly Color CardFill = new Color32(27, 26, 24, 255);
+    private static readonly Color CardBorder = new Color32(62, 56, 48, 255);
+    private static readonly Color RowFill = new Color32(33, 31, 28, 255);
+    private static readonly Color RowBorder = new Color32(54, 49, 42, 255);
+    private static readonly Color ButtonFill = new Color32(44, 41, 36, 255);
+    private static readonly Color ButtonBorder = new Color32(82, 74, 61, 255);
+    private static readonly Color PillFill = new Color32(12, 12, 12, 255);
 
     // ------------------------------------------------------------------ shop setup
     private sealed class CounterDefinition
@@ -154,9 +165,12 @@ public class CounterManagementUI : MonoBehaviour
     private Sprite panelSprite;
     private Sprite headerSprite;
     private Sprite cardSprite;
+    private Sprite rowSprite;
     private Sprite accentButtonSprite;
     private Sprite darkButtonSprite;
+    private Sprite roundButtonSprite;
     private Sprite pillSprite;
+    private Sprite barSprite;
     private Sprite circleSprite;
     private Sprite triangleSprite;
 
@@ -537,7 +551,7 @@ public class CounterManagementUI : MonoBehaviour
         }
 
         panelRoot.SetActive(visible);
-        SetHudVisible(!visible);
+        SetHudVisible(true);
 
         if (player != null) player.SelectCounter(visible ? selected : null);
 
@@ -934,12 +948,15 @@ public class CounterManagementUI : MonoBehaviour
         canvasRoot = canvasObject;
         Transform root = canvasObject.transform;
 
-        panelSprite = CreateRoundedSprite(96, 26, new Color32(14, 30, 12, 252), AccentDark, 3, true);
-        headerSprite = CreateRoundedSprite(64, 16, new Color32(33, 68, 28, 255), AccentDark, 2, true);
-        cardSprite = CreateRoundedSprite(64, 16, new Color32(24, 50, 20, 255), new Color32(52, 104, 40, 255), 2, true);
-        accentButtonSprite = CreateRoundedSprite(64, 16, Accent, new Color32(150, 245, 100, 255), 2, true);
-        darkButtonSprite = CreateRoundedSprite(64, 16, new Color32(32, 66, 27, 255), new Color32(60, 120, 45, 255), 2, true);
-        pillSprite = CreateRoundedSprite(96, 26, new Color32(20, 42, 16, 255), Accent, 2, true);
+        panelSprite = CreateRoundedSprite(128, 30, PanelFill, PanelBorder, 3, true);
+        headerSprite = CreateRoundedSprite(64, 18, HeaderFill, PanelBorder, 2, true);
+        cardSprite = CreateRoundedSprite(64, 18, CardFill, CardBorder, 2, true);
+        rowSprite = CreateRoundedSprite(64, 14, RowFill, RowBorder, 1, true);
+        accentButtonSprite = CreateRoundedSprite(64, 16, Accent, AccentSoft, 2, true);
+        darkButtonSprite = CreateRoundedSprite(64, 16, ButtonFill, ButtonBorder, 2, true);
+        roundButtonSprite = CreateRoundedSprite(64, 32, ButtonFill, ButtonBorder, 2, false);
+        pillSprite = CreateRoundedSprite(128, 30, PillFill, Accent, 2, true);
+        barSprite = CreateRoundedSprite(32, 14, Accent, Accent, 0, false);
         circleSprite = CreateRoundedSprite(64, 32, Accent, Accent, 0, false);
         triangleSprite = CreateTriangleSprite(48);
 
@@ -954,26 +971,27 @@ public class CounterManagementUI : MonoBehaviour
         Stretch(hud);
         hudRoot = hud.gameObject;
 
+        // Points sit in the middle of the top edge, so the amount is always in the same spot.
         RectTransform openRect = CreateRect("OpenButton", hud);
-        openRect.anchorMin = new Vector2(1f, 1f);
-        openRect.anchorMax = new Vector2(1f, 1f);
-        openRect.pivot = new Vector2(1f, 1f);
-        openRect.anchoredPosition = new Vector2(-28f, -28f);
-        openRect.sizeDelta = new Vector2(400f, 88f);
+        openRect.anchorMin = new Vector2(0.5f, 1f);
+        openRect.anchorMax = new Vector2(0.5f, 1f);
+        openRect.pivot = new Vector2(0.5f, 1f);
+        openRect.anchoredPosition = new Vector2(0f, -24f);
+        openRect.sizeDelta = new Vector2(400f, 92f);
 
-        MakeButton(openRect, pillSprite, ButtonColors(), () => SetPanelVisible(true));
+        MakeButton(openRect, pillSprite, ButtonColors(), () => SetPanelVisible(!panelOpen));
 
         RectTransform coin = CreateRect("Coin", openRect);
-        SetTopLeft(coin, 22f, 22f, 44f, 44f);
+        SetTopLeft(coin, 22f, 26f, 40f, 40f);
         AddImage(coin, circleSprite, Image.Type.Simple, false);
 
         RectTransform pointsRect = CreateRect("Points", openRect);
-        SetTopLeft(pointsRect, 78f, 18f, 110f, 52f);
-        hudPointsLabel = AddText(pointsRect, "0", 34f, TextMain, TextAlignmentOptions.Left, true);
+        SetTopLeft(pointsRect, 74f, 14f, 126f, 64f);
+        hudPointsLabel = AddText(pointsRect, "0", 42f, Accent, TextAlignmentOptions.Left, true);
 
         RectTransform labelRect = CreateRect("Label", openRect);
-        SetTopLeft(labelRect, 186f, 18f, 192f, 52f);
-        AddText(labelRect, "COUNTERS", 26f, TextMuted, TextAlignmentOptions.Right, true);
+        SetTopLeft(labelRect, 200f, 14f, 180f, 64f);
+        AddText(labelRect, "COUNTERS", 24f, TextMuted, TextAlignmentOptions.Right, true);
     }
 
     private void BuildPanel(Transform root)
@@ -992,46 +1010,37 @@ public class CounterManagementUI : MonoBehaviour
         RectTransform header = CreateRect("Header", panel);
         SetTopLeft(header, 12f, 12f, 696f, 76f);
         AddImage(header, headerSprite, Image.Type.Sliced, true);
+        AddWindowDrag(header);
 
-        UIDragHandler dragHandler = header.gameObject.AddComponent<UIDragHandler>();
-        dragHandler.onDrag = HandlePanelDrag;
-        dragHandler.onEndDrag = eventData => SaveLayout();
-
-        for (int i = 0; i < 3; i++)
-        {
-            RectTransform dot = CreateRect("GripDot" + i, header);
-            SetTopLeft(dot, 16f, 22f + i * 14f, 6f, 6f);
-            AddImage(dot, circleSprite, Image.Type.Simple, false);
-        }
+        RectTransform accentBar = CreateRect("Accent", header);
+        SetTopLeft(accentBar, 18f, 18f, 6f, 40f);
+        AddImage(accentBar, barSprite, Image.Type.Simple, false);
 
         RectTransform title = CreateRect("Title", header);
-        SetTopLeft(title, 44f, 0f, 380f, 76f);
-        AddText(title, "COUNTERS", 38f, TextMain, TextAlignmentOptions.Left, true);
+        SetTopLeft(title, 40f, 0f, 400f, 76f);
+        AddText(title, "COUNTERS", 36f, TextMain, TextAlignmentOptions.Left, true);
 
         RectTransform pointsPill = CreateRect("PointsPill", header);
         SetTopLeft(pointsPill, 484f, 16f, 140f, 44f);
-        AddImage(pointsPill, darkButtonSprite, Image.Type.Sliced, false);
-
-        RectTransform pillCoin = CreateRect("Coin", pointsPill);
-        SetTopLeft(pillCoin, 12f, 11f, 22f, 22f);
-        AddImage(pillCoin, circleSprite, Image.Type.Simple, false);
+        AddImage(pointsPill, accentButtonSprite, Image.Type.Sliced, false);
 
         RectTransform pillValue = CreateRect("Value", pointsPill);
-        SetTopLeft(pillValue, 40f, 6f, 92f, 32f);
-        panelPointsLabel = AddText(pillValue, "0", 24f, Accent, TextAlignmentOptions.Left, true);
+        Stretch(pillValue);
+        panelPointsLabel = AddText(pillValue, "0", 26f, TextOnAccent, TextAlignmentOptions.Center, true);
 
         RectTransform closeRect = CreateRect("CloseButton", header);
         SetTopLeft(closeRect, 636f, 16f, 44f, 44f);
-        MakeButton(closeRect, darkButtonSprite, ButtonColors(), () => SetPanelVisible(false));
+        MakeButton(closeRect, roundButtonSprite, ButtonColors(), () => SetPanelVisible(false));
 
         RectTransform closeLabel = CreateRect("Label", closeRect);
         Stretch(closeLabel);
-        AddText(closeLabel, "X", 26f, TextMain, TextAlignmentOptions.Center, true);
+        AddText(closeLabel, "X", 24f, TextMain, TextAlignmentOptions.Center, true);
 
         // ---- selected counter
         RectTransform selectedCard = CreateRect("SelectedCard", panel);
         SetTopLeft(selectedCard, 12f, 96f, 696f, 440f);
-        AddImage(selectedCard, cardSprite, Image.Type.Sliced, false);
+        AddImage(selectedCard, cardSprite, Image.Type.Sliced, true);
+        AddWindowDrag(selectedCard);
 
         RectTransform selectedTitle = CreateRect("SelectedTitle", selectedCard);
         SetTopLeft(selectedTitle, 24f, 16f, 300f, 26f);
@@ -1042,14 +1051,14 @@ public class CounterManagementUI : MonoBehaviour
         selectedLabel = AddText(selectedName, "-", 40f, Accent, TextAlignmentOptions.Left, true);
 
         RectTransform previousRect = CreateRect("Previous", selectedCard);
-        SetTopLeft(previousRect, 548f, 44f, 56f, 56f);
-        MakeButton(previousRect, darkButtonSprite, ButtonColors(), () => CycleSelection(-1));
-        AddTriangle(previousRect, 56f, 90f);
+        SetTopLeft(previousRect, 548f, 46f, 52f, 52f);
+        MakeButton(previousRect, roundButtonSprite, ButtonColors(), () => CycleSelection(-1));
+        AddTriangle(previousRect, 52f, 90f);
 
         RectTransform nextRect = CreateRect("Next", selectedCard);
-        SetTopLeft(nextRect, 612f, 44f, 56f, 56f);
-        MakeButton(nextRect, darkButtonSprite, ButtonColors(), () => CycleSelection(1));
-        AddTriangle(nextRect, 56f, -90f);
+        SetTopLeft(nextRect, 612f, 46f, 52f, 52f);
+        MakeButton(nextRect, roundButtonSprite, ButtonColors(), () => CycleSelection(1));
+        AddTriangle(nextRect, 52f, -90f);
 
         float padButton = 88f;
         float padGap = 10f;
@@ -1064,7 +1073,8 @@ public class CounterManagementUI : MonoBehaviour
         // ---- shop
         RectTransform shopCard = CreateRect("ShopCard", panel);
         SetTopLeft(shopCard, 12f, 548f, 696f, 390f);
-        AddImage(shopCard, cardSprite, Image.Type.Sliced, false);
+        AddImage(shopCard, cardSprite, Image.Type.Sliced, true);
+        AddWindowDrag(shopCard);
 
         RectTransform shopTitle = CreateRect("ShopTitle", shopCard);
         SetTopLeft(shopTitle, 24f, 12f, 300f, 24f);
@@ -1310,6 +1320,14 @@ public class CounterManagementUI : MonoBehaviour
         PlayerPrefs.Save();
     }
 
+    /// <summary>Makes a piece of the window draggable; buttons inside keep working as usual.</summary>
+    private void AddWindowDrag(RectTransform target)
+    {
+        UIDragHandler handler = target.gameObject.AddComponent<UIDragHandler>();
+        handler.onDrag = HandlePanelDrag;
+        handler.onEndDrag = eventData => SaveLayout();
+    }
+
     private void HandlePanelDrag(PointerEventData eventData)
     {
         if (panelRect == null || canvas == null || canvas.scaleFactor <= 0f) return;
@@ -1357,7 +1375,7 @@ public class CounterManagementUI : MonoBehaviour
     {
         RectTransform card = CreateRect("Item_" + item.Definition.Label, parent);
         SetTopLeft(card, x, y, width, height);
-        AddImage(card, cardSprite, Image.Type.Sliced, false);
+        AddImage(card, rowSprite, Image.Type.Sliced, false);
 
         RectTransform nameRect = CreateRect("Name", card);
         SetTopLeft(nameRect, 18f, 0f, width - 190f, height);
@@ -1390,6 +1408,10 @@ public class CounterManagementUI : MonoBehaviour
         SetTopLeft(title, 0f, 46f, 900f, 110f);
         AddText(title, "GAME OVER", 78f, Accent, TextAlignmentOptions.Center, true);
 
+        RectTransform accentLine = CreateRect("AccentLine", card);
+        SetTopLeft(accentLine, 390f, 162f, 120f, 6f);
+        AddImage(accentLine, barSprite, Image.Type.Simple, false);
+
         RectTransform deliveredTitle = CreateRect("DeliveredTitle", card);
         SetTopLeft(deliveredTitle, 0f, 176f, 900f, 40f);
         AddText(deliveredTitle, "DELIVERED", 26f, TextMuted, TextAlignmentOptions.Center, true);
@@ -1412,7 +1434,7 @@ public class CounterManagementUI : MonoBehaviour
         RectTransform rect = CreateRect(name, parent);
         SetTopLeft(rect, x, y, size, size);
 
-        Button button = MakeButton(rect, darkButtonSprite, ButtonColors(), () => MoveSelected(ArrowDirection(direction)));
+        Button button = MakeButton(rect, roundButtonSprite, ButtonColors(), () => MoveSelected(ArrowDirection(direction)));
         moveButtons.Add(button);
 
         AddTriangle(rect, size, rotation);
@@ -1534,10 +1556,10 @@ public class CounterManagementUI : MonoBehaviour
     {
         ColorBlock colors = ColorBlock.defaultColorBlock;
         colors.normalColor = Color.white;
-        colors.highlightedColor = new Color(0.88f, 0.98f, 0.82f, 1f);
-        colors.pressedColor = new Color(0.72f, 0.86f, 0.66f, 1f);
+        colors.highlightedColor = new Color(1f, 0.98f, 0.93f, 1f);
+        colors.pressedColor = new Color(0.88f, 0.84f, 0.76f, 1f);
         colors.selectedColor = Color.white;
-        colors.disabledColor = new Color(1f, 1f, 1f, 0.3f);
+        colors.disabledColor = new Color(1f, 1f, 1f, 0.28f);
         colors.colorMultiplier = 1f;
         colors.fadeDuration = 0.08f;
         return colors;
