@@ -35,41 +35,29 @@ public static class ChefCustomization
     /// <summary>Badge colours per item, so the board reads without imported icons.</summary>
     public static readonly Color[][] ItemColors =
     {
-        new Color[]
-        {
-            new Color32(46, 53, 100, 255),
-            new Color32(240, 236, 226, 255),
-            new Color32(86, 148, 232, 255),
-            new Color32(226, 98, 42, 255),
-        },
-        new Color[]
-        {
-            new Color32(46, 53, 100, 255),
-            new Color32(150, 118, 226, 255),
-            new Color32(120, 86, 58, 255),
-            new Color32(24, 26, 36, 255),
-        },
-        new Color[]
-        {
-            new Color32(46, 53, 100, 255),
-            new Color32(52, 66, 118, 255),
-            new Color32(72, 196, 200, 255),
-            new Color32(255, 179, 64, 255),
-        },
+        new Color[] { Shade(46, 53, 100), Shade(240, 236, 226), Shade(86, 148, 232), Shade(226, 98, 42) },
+        new Color[] { Shade(46, 53, 100), Shade(150, 118, 226), Shade(120, 86, 58), Shade(24, 26, 36) },
+        new Color[] { Shade(46, 53, 100), Shade(52, 66, 118), Shade(72, 196, 200), Shade(255, 179, 64) },
     };
 
     /// <summary>Colours offered in the menu.</summary>
     public static readonly Color[] Palette =
     {
-        new Color32(255, 179, 64, 255),
-        new Color32(238, 106, 72, 255),
-        new Color32(226, 88, 138, 255),
-        new Color32(150, 118, 226, 255),
-        new Color32(86, 148, 232, 255),
-        new Color32(72, 196, 200, 255),
-        new Color32(120, 198, 108, 255),
-        new Color32(240, 236, 226, 255),
+        Shade(255, 179, 64),
+        Shade(238, 106, 72),
+        Shade(226, 88, 138),
+        Shade(150, 118, 226),
+        Shade(86, 148, 232),
+        Shade(72, 196, 200),
+        Shade(120, 198, 108),
+        Shade(240, 236, 226),
     };
+
+    /// <summary>Opaque colour from 0-255 channels; keeps the tables short and type safe.</summary>
+    private static Color Shade(int red, int green, int blue)
+    {
+        return new Color(red / 255f, green / 255f, blue / 255f, 1f);
+    }
 
     // ------------------------------------------------------------------ colour
 

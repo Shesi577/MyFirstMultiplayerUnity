@@ -2,7 +2,7 @@
 - Project name: AsonovDmitrii
 - Unity version: Unity 6000.5.9f1
 - Active game object:
-  - Name: GameObject
+  - Name: OptionsUI
   - Tag: Untagged
-  - Layer: Default
+  - Layer: UI
 <!-- UNITY CODE ASSIST INSTRUCTIONS END -->
