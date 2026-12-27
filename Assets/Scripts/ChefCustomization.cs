@@ -35,21 +35,21 @@ public static class ChefCustomization
     /// <summary>Badge colours per item, so the board reads without imported icons.</summary>
     public static readonly Color[][] ItemColors =
     {
-        new[]
+        new Color[]
         {
             new Color32(46, 53, 100, 255),
             new Color32(240, 236, 226, 255),
             new Color32(86, 148, 232, 255),
             new Color32(226, 98, 42, 255),
         },
-        new[]
+        new Color[]
         {
             new Color32(46, 53, 100, 255),
             new Color32(150, 118, 226, 255),
             new Color32(120, 86, 58, 255),
             new Color32(24, 26, 36, 255),
         },
-        new[]
+        new Color[]
         {
             new Color32(46, 53, 100, 255),
             new Color32(52, 66, 118, 255),
