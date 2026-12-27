@@ -44,6 +44,7 @@ public class ChefCustomizationUI : MonoBehaviour
 
     private GameObject canvasRoot;
     private GameObject panelRoot;
+    private GameObject openButton;
     private RectTransform gridRoot;
     private Image dotImage;
     private TextMeshProUGUI subtitleLabel;
@@ -64,6 +65,9 @@ public class ChefCustomizationUI : MonoBehaviour
     private Sprite plateSprite;
     private Sprite rimSprite;
     private Sprite ringSprite;
+
+    /// <summary>True while the board covers the menu; the awards ribbon hides itself then.</summary>
+    public static bool BoardOpen { get; private set; }
 
     // ================================================================== lifecycle
 
@@ -100,6 +104,15 @@ public class ChefCustomizationUI : MonoBehaviour
         BuildInterface();
     }
 
+    private void Update()
+    {
+        // Two menu boards never share the screen: the ribbon of the other one is put away.
+        if (openButton == null) return;
+
+        bool show = !BoardOpen && !AchievementsUI.BoardOpen;
+        if (openButton.activeSelf != show) openButton.SetActive(show);
+    }
+
     private void OnDestroy()
     {
         for (int i = 0; i < ownedTextures.Count; i++)
@@ -110,7 +123,11 @@ public class ChefCustomizationUI : MonoBehaviour
 
         if (stage != null) Destroy(stage.gameObject);
         if (canvasRoot != null) Destroy(canvasRoot);
-        if (instance == this) instance = null;
+        if (instance == this)
+        {
+            instance = null;
+            BoardOpen = false;
+        }
     }
 
     // ================================================================== interface
@@ -168,6 +185,7 @@ public class ChefCustomizationUI : MonoBehaviour
         rect.sizeDelta = new Vector2(300f, 84f);
 
         MakeButton(rect, ribbonSprite, () => SetPanelVisible(true));
+        openButton = rect.gameObject;
 
         RectTransform dot = CreateRect("Dot", rect);
         SetTopLeft(dot, 34f, 22f, 40f, 40f);
@@ -408,6 +426,8 @@ public class ChefCustomizationUI : MonoBehaviour
             ChefCustomization.SaveItem((ChefCustomization.Slot)(activeTab - 1), index);
         }
 
+        if (activeTab != ColourTab && index > 0) AchievementsTracker.ReportCosmeticPick();
+
         // Only the rings and the model change, so the grid itself can stay.
         RefreshDot();
         RefreshSelection();
@@ -426,6 +446,7 @@ public class ChefCustomizationUI : MonoBehaviour
             ChefCustomization.SaveItem((ChefCustomization.Slot)slot, item);
         }
 
+        AchievementsTracker.ReportRandomize();
         Refresh();
     }
 
@@ -513,7 +534,9 @@ public class ChefCustomizationUI : MonoBehaviour
 
         if (visible) Refresh();
         if (stage != null) stage.SetActive(visible);
+        if (openButton != null) openButton.SetActive(!visible);
         panelRoot.SetActive(visible);
+        BoardOpen = visible;
     }
 
     // ================================================================== ui helpers

@@ -27,17 +27,29 @@ public static class ChefCustomization
     /// <summary>Items offered per slot. Index 0 is always "nothing".</summary>
     public static readonly string[][] Items =
     {
-        new[] { "NONE", "CHEF HAT", "CAP", "BEANIE" },
-        new[] { "NONE", "GLASSES", "MOUSTACHE", "SHADES" },
-        new[] { "NONE", "APRON", "BACKPACK", "BADGE" },
+        new[] { "NONE", "CHEF HAT", "CAP", "BEANIE", "BUCKET HAT", "BANDANA", "CROWN", "TOP HAT" },
+        new[] { "NONE", "GLASSES", "MOUSTACHE", "SHADES", "BEARD", "MONOCLE", "EYE PATCH", "GOGGLES" },
+        new[] { "NONE", "APRON", "BACKPACK", "BADGE", "SCARF", "SUSPENDERS", "TIE", "CAPE" },
     };
 
     /// <summary>Badge colours per item, so the board reads without imported icons.</summary>
     public static readonly Color[][] ItemColors =
     {
-        new Color[] { Shade(46, 53, 100), Shade(240, 236, 226), Shade(86, 148, 232), Shade(226, 98, 42) },
-        new Color[] { Shade(46, 53, 100), Shade(150, 118, 226), Shade(120, 86, 58), Shade(24, 26, 36) },
-        new Color[] { Shade(46, 53, 100), Shade(52, 66, 118), Shade(72, 196, 200), Shade(255, 179, 64) },
+        new Color[]
+        {
+            Shade(46, 53, 100), Shade(240, 236, 226), Shade(86, 148, 232), Shade(226, 98, 42),
+            Shade(222, 196, 140), Shade(196, 72, 60), Shade(255, 179, 64), Shade(40, 38, 54),
+        },
+        new Color[]
+        {
+            Shade(46, 53, 100), Shade(150, 118, 226), Shade(120, 86, 58), Shade(24, 26, 36),
+            Shade(104, 70, 46), Shade(255, 179, 64), Shade(32, 30, 38), Shade(72, 172, 176),
+        },
+        new Color[]
+        {
+            Shade(46, 53, 100), Shade(52, 66, 118), Shade(72, 196, 200), Shade(255, 179, 64),
+            Shade(196, 72, 60), Shade(58, 74, 132), Shade(150, 118, 226), Shade(176, 48, 58),
+        },
     };
 
     /// <summary>Colours offered in the menu.</summary>
