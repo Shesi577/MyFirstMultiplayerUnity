@@ -13,8 +13,9 @@ using UnityEngine.UI;
 /// Lets the player rearrange the counters inside the kitchen and buy brand new counters
 /// with points earned from delivered recipes. The whole interface is generated at runtime
 /// (green style that matches the kitchen UI), so no prefab or scene wiring is required.
-/// The panel sits on the left edge of the screen, so the kitchen stays visible and the
-/// counters can be picked with the mouse.
+/// The panel is a floating window: drag its title bar to move it and drag the grip in the
+/// bottom right corner to scale it. The position and the size are remembered in PlayerPrefs,
+/// so the window stays where the player put it and never covers the counters by accident.
 /// </summary>
 public class CounterManagementUI : MonoBehaviour
 {
@@ -33,6 +34,14 @@ public class CounterManagementUI : MonoBehaviour
     private const float PanelWidth = 720f;
     private const float PanelHeight = 1000f;
     private const float PlayerClearance = 0.8f;
+    private const float MinPanelScale = 0.7f;
+    private const float MaxPanelScale = 1.4f;
+    private const float ResizeSensitivity = 900f;
+    private const float PanelVisibleMargin = 90f;
+
+    private const string PanelXKey = "CounterManagement.PanelX";
+    private const string PanelYKey = "CounterManagement.PanelY";
+    private const string PanelScaleKey = "CounterManagement.PanelScale";
 
     // ------------------------------------------------------------------ palette
     private static readonly Color Accent = new Color32(104, 217, 54, 255);
@@ -97,6 +106,10 @@ public class CounterManagementUI : MonoBehaviour
     private readonly List<BaseCounter> countersInKitchen = new List<BaseCounter>();
     private readonly List<Texture2D> ownedTextures = new List<Texture2D>();
 
+    private Canvas canvas;
+    private RectTransform panelRect;
+    private float panelScale = 1f;
+
     private GameObject canvasRoot;
     private GameObject hudRoot;
     private GameObject panelRoot;
@@ -109,6 +122,7 @@ public class CounterManagementUI : MonoBehaviour
     private TextMeshProUGUI deliveredLabel;
 
     private Sprite panelSprite;
+    private Sprite headerSprite;
     private Sprite cardSprite;
     private Sprite accentButtonSprite;
     private Sprite darkButtonSprite;
@@ -168,6 +182,7 @@ public class CounterManagementUI : MonoBehaviour
         }
         ownedTextures.Clear();
 
+        SaveLayout();
         if (canvasRoot != null) Destroy(canvasRoot);
 
         if (Instance == this)
@@ -307,7 +322,11 @@ public class CounterManagementUI : MonoBehaviour
         if (panelRoot == null) return;
         if (visible && gameOverVisible) return;
 
-        if (visible) RefreshCounterList();
+        if (visible)
+        {
+            RefreshCounterList();
+            ApplyPanelScale();
+        }
 
         panelOpen = visible;
         IsOpen = visible;
@@ -674,7 +693,7 @@ public class CounterManagementUI : MonoBehaviour
             typeof(CanvasScaler),
             typeof(GraphicRaycaster));
 
-        Canvas canvas = canvasObject.GetComponent<Canvas>();
+        canvas = canvasObject.GetComponent<Canvas>();
         canvas.renderMode = RenderMode.ScreenSpaceOverlay;
         canvas.sortingOrder = 300;
 
@@ -688,6 +707,7 @@ public class CounterManagementUI : MonoBehaviour
         Transform root = canvasObject.transform;
 
         panelSprite = CreateRoundedSprite(96, 26, new Color32(14, 30, 12, 252), AccentDark, 3, true);
+        headerSprite = CreateRoundedSprite(64, 16, new Color32(33, 68, 28, 255), AccentDark, 2, true);
         cardSprite = CreateRoundedSprite(64, 16, new Color32(24, 50, 20, 255), new Color32(52, 104, 40, 255), 2, true);
         accentButtonSprite = CreateRoundedSprite(64, 16, Accent, new Color32(150, 245, 100, 255), 2, true);
         darkButtonSprite = CreateRoundedSprite(64, 16, new Color32(32, 66, 27, 255), new Color32(60, 120, 45, 255), 2, true);
@@ -731,66 +751,82 @@ public class CounterManagementUI : MonoBehaviour
     private void BuildPanel(Transform root)
     {
         RectTransform panel = CreateRect("Panel", root);
-        panel.anchorMin = new Vector2(0f, 0.5f);
-        panel.anchorMax = new Vector2(0f, 0.5f);
-        panel.pivot = new Vector2(0f, 0.5f);
-        panel.anchoredPosition = new Vector2(24f, 0f);
+        panelRect = panel;
+        panel.anchorMin = new Vector2(0f, 1f);
+        panel.anchorMax = new Vector2(0f, 1f);
+        panel.pivot = new Vector2(0f, 1f);
         panel.sizeDelta = new Vector2(PanelWidth, PanelHeight);
+        panel.anchoredPosition = new Vector2(24f, -40f);
         AddImage(panel, panelSprite, Image.Type.Sliced, true);
         panelRoot = panel.gameObject;
 
-        // ---- header
-        RectTransform title = CreateRect("Title", panel);
-        SetTopLeft(title, 24f, 14f, 420f, 68f);
-        AddText(title, "COUNTERS", 42f, TextMain, TextAlignmentOptions.Left, true);
+        // ---- title bar: drag it to move the window
+        RectTransform header = CreateRect("Header", panel);
+        SetTopLeft(header, 12f, 12f, 696f, 76f);
+        AddImage(header, headerSprite, Image.Type.Sliced, true);
 
-        RectTransform pointsPill = CreateRect("PointsPill", panel);
-        SetTopLeft(pointsPill, 458f, 18f, 170f, 60f);
-        AddImage(pointsPill, pillSprite, Image.Type.Sliced, false);
+        UIDragHandler dragHandler = header.gameObject.AddComponent<UIDragHandler>();
+        dragHandler.onDrag = HandlePanelDrag;
+        dragHandler.onEndDrag = eventData => SaveLayout();
+
+        for (int i = 0; i < 3; i++)
+        {
+            RectTransform dot = CreateRect("GripDot" + i, header);
+            SetTopLeft(dot, 16f, 22f + i * 14f, 6f, 6f);
+            AddImage(dot, circleSprite, Image.Type.Simple, false);
+        }
+
+        RectTransform title = CreateRect("Title", header);
+        SetTopLeft(title, 44f, 0f, 380f, 76f);
+        AddText(title, "COUNTERS", 38f, TextMain, TextAlignmentOptions.Left, true);
+
+        RectTransform pointsPill = CreateRect("PointsPill", header);
+        SetTopLeft(pointsPill, 484f, 16f, 140f, 44f);
+        AddImage(pointsPill, darkButtonSprite, Image.Type.Sliced, false);
 
         RectTransform pillCoin = CreateRect("Coin", pointsPill);
-        SetTopLeft(pillCoin, 16f, 14f, 32f, 32f);
+        SetTopLeft(pillCoin, 12f, 11f, 22f, 22f);
         AddImage(pillCoin, circleSprite, Image.Type.Simple, false);
 
         RectTransform pillValue = CreateRect("Value", pointsPill);
-        SetTopLeft(pillValue, 58f, 10f, 100f, 40f);
-        panelPointsLabel = AddText(pillValue, "0", 30f, Accent, TextAlignmentOptions.Left, true);
+        SetTopLeft(pillValue, 40f, 6f, 92f, 32f);
+        panelPointsLabel = AddText(pillValue, "0", 24f, Accent, TextAlignmentOptions.Left, true);
 
-        RectTransform closeRect = CreateRect("CloseButton", panel);
-        SetTopLeft(closeRect, 640f, 18f, 56f, 60f);
+        RectTransform closeRect = CreateRect("CloseButton", header);
+        SetTopLeft(closeRect, 636f, 16f, 44f, 44f);
         MakeButton(closeRect, darkButtonSprite, ButtonColors(), () => SetPanelVisible(false));
 
         RectTransform closeLabel = CreateRect("Label", closeRect);
         Stretch(closeLabel);
-        AddText(closeLabel, "X", 30f, TextMain, TextAlignmentOptions.Center, true);
+        AddText(closeLabel, "X", 26f, TextMain, TextAlignmentOptions.Center, true);
 
         // ---- selected counter
         RectTransform selectedCard = CreateRect("SelectedCard", panel);
-        SetTopLeft(selectedCard, 24f, 96f, 672f, 448f);
+        SetTopLeft(selectedCard, 12f, 96f, 696f, 440f);
         AddImage(selectedCard, cardSprite, Image.Type.Sliced, false);
 
         RectTransform selectedTitle = CreateRect("SelectedTitle", selectedCard);
-        SetTopLeft(selectedTitle, 24f, 16f, 300f, 28f);
+        SetTopLeft(selectedTitle, 24f, 16f, 300f, 26f);
         AddText(selectedTitle, "SELECTED", 20f, TextMuted, TextAlignmentOptions.Left, true);
 
         RectTransform selectedName = CreateRect("SelectedName", selectedCard);
-        SetTopLeft(selectedName, 24f, 42f, 400f, 68f);
-        selectedLabel = AddText(selectedName, "-", 42f, Accent, TextAlignmentOptions.Left, true);
+        SetTopLeft(selectedName, 24f, 42f, 500f, 64f);
+        selectedLabel = AddText(selectedName, "-", 40f, Accent, TextAlignmentOptions.Left, true);
 
         RectTransform previousRect = CreateRect("Previous", selectedCard);
-        SetTopLeft(previousRect, 452f, 48f, 58f, 58f);
+        SetTopLeft(previousRect, 548f, 44f, 56f, 56f);
         MakeButton(previousRect, darkButtonSprite, ButtonColors(), () => CycleSelection(-1));
-        AddTriangle(previousRect, 58f, 90f);
+        AddTriangle(previousRect, 56f, 90f);
 
         RectTransform nextRect = CreateRect("Next", selectedCard);
-        SetTopLeft(nextRect, 522f, 48f, 58f, 58f);
+        SetTopLeft(nextRect, 612f, 44f, 56f, 56f);
         MakeButton(nextRect, darkButtonSprite, ButtonColors(), () => CycleSelection(1));
-        AddTriangle(nextRect, 58f, -90f);
+        AddTriangle(nextRect, 56f, -90f);
 
         float padButton = 88f;
         float padGap = 10f;
-        float padX = (672f - (padButton * 3f + padGap * 2f)) * 0.5f;
-        float padY = 136f;
+        float padX = (696f - (padButton * 3f + padGap * 2f)) * 0.5f;
+        float padY = 128f;
 
         CreateArrowButton(selectedCard, "MoveForward", padX + padButton + padGap, padY, padButton, 0f, Vector3.forward);
         CreateArrowButton(selectedCard, "MoveLeft", padX, padY + padButton + padGap, padButton, 90f, Vector3.left);
@@ -799,28 +835,111 @@ public class CounterManagementUI : MonoBehaviour
 
         // ---- shop
         RectTransform shopCard = CreateRect("ShopCard", panel);
-        SetTopLeft(shopCard, 24f, 560f, 672f, 416f);
+        SetTopLeft(shopCard, 12f, 548f, 696f, 390f);
         AddImage(shopCard, cardSprite, Image.Type.Sliced, false);
 
         RectTransform shopTitle = CreateRect("ShopTitle", shopCard);
-        SetTopLeft(shopTitle, 24f, 12f, 300f, 26f);
+        SetTopLeft(shopTitle, 24f, 12f, 300f, 24f);
         AddText(shopTitle, "SHOP", 20f, TextMuted, TextAlignmentOptions.Left, true);
 
         RectTransform statusRect = CreateRect("Status", shopCard);
-        SetTopLeft(statusRect, 320f, 12f, 328f, 26f);
+        SetTopLeft(statusRect, 320f, 12f, 352f, 24f);
         statusLabel = AddText(statusRect, string.Empty, 20f, Accent, TextAlignmentOptions.Right, false);
 
-        float itemWidth = 632f;
+        float itemWidth = 656f;
         float itemHeight = 46f;
         float rowGap = 4f;
         float startX = 20f;
-        float startY = 44f;
+        float startY = 40f;
 
         for (int i = 0; i < shopItems.Count; i++)
         {
             float y = startY + i * (itemHeight + rowGap);
             BuildShopItem(shopCard, shopItems[i], startX, y, itemWidth, itemHeight);
         }
+
+        // ---- resize grip: drag it to change the window size
+        RectTransform grip = CreateRect("ResizeGrip", panel);
+        SetTopLeft(grip, 660f, 940f, 48f, 48f);
+        AddImage(grip, darkButtonSprite, Image.Type.Sliced, true);
+
+        UIDragHandler resizeHandler = grip.gameObject.AddComponent<UIDragHandler>();
+        resizeHandler.onDrag = HandlePanelResize;
+        resizeHandler.onEndDrag = eventData => SaveLayout();
+
+        RectTransform gripIcon = CreateRect("Icon", grip);
+        SetCentered(gripIcon, 0f, 0f, 24f, 24f);
+        gripIcon.localRotation = Quaternion.Euler(0f, 0f, -135f);
+        AddImage(gripIcon, triangleSprite, Image.Type.Simple, false);
+
+        LoadLayout();
+    }
+
+    // ================================================================== window layout
+
+    private void LoadLayout()
+    {
+        if (panelRect == null) return;
+
+        panelScale = Mathf.Clamp(PlayerPrefs.GetFloat(PanelScaleKey, 1f), MinPanelScale, MaxPanelScale);
+        float x = PlayerPrefs.GetFloat(PanelXKey, 24f);
+        float y = PlayerPrefs.GetFloat(PanelYKey, -40f);
+
+        panelRect.anchoredPosition = new Vector2(x, y);
+        ApplyPanelScale();
+    }
+
+    private void SaveLayout()
+    {
+        if (panelRect == null) return;
+
+        PlayerPrefs.SetFloat(PanelXKey, panelRect.anchoredPosition.x);
+        PlayerPrefs.SetFloat(PanelYKey, panelRect.anchoredPosition.y);
+        PlayerPrefs.SetFloat(PanelScaleKey, panelScale);
+        PlayerPrefs.Save();
+    }
+
+    private void HandlePanelDrag(PointerEventData eventData)
+    {
+        if (panelRect == null || canvas == null || canvas.scaleFactor <= 0f) return;
+
+        Vector2 delta = eventData.delta / canvas.scaleFactor;
+        panelRect.anchoredPosition = ClampPanelPosition(panelRect.anchoredPosition + delta);
+    }
+
+    private void HandlePanelResize(PointerEventData eventData)
+    {
+        if (panelRect == null || canvas == null || canvas.scaleFactor <= 0f) return;
+
+        Vector2 delta = eventData.delta / canvas.scaleFactor;
+        panelScale = Mathf.Clamp(panelScale + (delta.x + delta.y) / ResizeSensitivity, MinPanelScale, MaxPanelScale);
+        ApplyPanelScale();
+    }
+
+    private void ApplyPanelScale()
+    {
+        if (panelRect == null) return;
+
+        panelRect.localScale = new Vector3(panelScale, panelScale, 1f);
+        panelRect.anchoredPosition = ClampPanelPosition(panelRect.anchoredPosition);
+    }
+
+    private Vector2 ClampPanelPosition(Vector2 position)
+    {
+        RectTransform canvasRect = canvas != null ? canvas.transform as RectTransform : null;
+        if (canvasRect == null) return position;
+
+        float canvasWidth = canvasRect.rect.width;
+        float canvasHeight = canvasRect.rect.height;
+        if (canvasWidth < 10f || canvasHeight < 10f) return position;
+
+        float width = PanelWidth * panelScale;
+        float height = PanelHeight * panelScale;
+
+        position.x = Mathf.Clamp(position.x, PanelVisibleMargin - width, canvasWidth - PanelVisibleMargin);
+        position.y = Mathf.Clamp(position.y, PanelVisibleMargin - height, height - PanelVisibleMargin);
+
+        return position;
     }
 
     private void BuildShopItem(Transform parent, ShopItem item, float x, float y, float width, float height)
