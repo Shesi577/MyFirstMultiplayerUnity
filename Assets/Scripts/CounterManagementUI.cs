@@ -18,7 +18,9 @@ using UnityEngine.UI;
 /// so the window stays where the player put it and never covers the counters by accident.
 /// Opening the screen tilts the camera into a top down view of the kitchen (arrow keys
 /// rotate it, click selects a counter, holding the mouse button drags it around),
-/// closing it flies the camera back to the gameplay angle.
+/// darkens the world with a 50% black sheet, draws the placement grid on the floor and
+/// frames the selected counter. The shop card can flip to a chef customisation page.
+/// Closing the screen flies the camera back to the gameplay angle.
 /// </summary>
 public class CounterManagementUI : MonoBehaviour
 {
@@ -50,7 +52,12 @@ public class CounterManagementUI : MonoBehaviour
     private const float TopViewTiltStep = 15f;
     private const float TopViewMaxTilt = 45f;
     private const float DragStartThreshold = 0.05f;
+    private const float GridHeight = 0.03f;
+    private const float SelectionHeight = 0.06f;
+    private const float GridPadding = 3f;
+    private const float DimAlpha = 0.5f;
 
+    private const string ChefColorKey = "CounterManagement.ChefColor";
     private const string PanelXKey = "CounterManagement.PanelX";
     private const string PanelYKey = "CounterManagement.PanelY";
     private const string PanelScaleKey = "CounterManagement.PanelScale";
@@ -73,6 +80,21 @@ public class CounterManagementUI : MonoBehaviour
     private static readonly Color ButtonFill = new Color32(44, 41, 36, 255);
     private static readonly Color ButtonBorder = new Color32(82, 74, 61, 255);
     private static readonly Color PillFill = new Color32(12, 12, 12, 255);
+    private static readonly Color GridLine = new Color32(255, 214, 150, 120);
+    private static readonly Color SelectionLine = new Color32(255, 179, 64, 235);
+
+    // Colours available in the chef customisation page.
+    private static readonly Color[] ChefPalette =
+    {
+        new Color32(255, 179, 64, 255),
+        new Color32(238, 106, 72, 255),
+        new Color32(226, 88, 138, 255),
+        new Color32(150, 118, 226, 255),
+        new Color32(86, 148, 232, 255),
+        new Color32(72, 196, 200, 255),
+        new Color32(120, 198, 108, 255),
+        new Color32(240, 236, 226, 255),
+    };
 
     // ------------------------------------------------------------------ shop setup
     private sealed class CounterDefinition
@@ -87,6 +109,13 @@ public class CounterManagementUI : MonoBehaviour
             Type = type;
             Price = price;
         }
+    }
+
+    private sealed class ChefSwatch
+    {
+        public Color Color;
+        public Image Plate;
+        public Image Ring;
     }
 
     private sealed class ShopItem
@@ -126,6 +155,7 @@ public class CounterManagementUI : MonoBehaviour
 
     private readonly List<ShopItem> shopItems = new List<ShopItem>();
     private readonly List<Button> moveButtons = new List<Button>();
+    private readonly List<ChefSwatch> chefSwatches = new List<ChefSwatch>();
     private readonly List<BaseCounter> countersInKitchen = new List<BaseCounter>();
     private readonly List<Texture2D> ownedTextures = new List<Texture2D>();
 
@@ -151,6 +181,9 @@ public class CounterManagementUI : MonoBehaviour
     private Vector3 dragOffset;
     private bool draggedMoved;
 
+    private GameObject dimRoot;
+    private GameObject gridRoot;
+    private GameObject selectionRoot;
     private GameObject canvasRoot;
     private GameObject hudRoot;
     private GameObject panelRoot;
@@ -161,6 +194,15 @@ public class CounterManagementUI : MonoBehaviour
     private TextMeshProUGUI selectedLabel;
     private TextMeshProUGUI statusLabel;
     private TextMeshProUGUI deliveredLabel;
+    private TextMeshProUGUI shopSectionLabel;
+    private TextMeshProUGUI shopTabLabel;
+    private GameObject shopRowsRoot;
+    private GameObject chefPageRoot;
+    private Color chefColor;
+    private bool chefColorSet;
+    private bool chefPageOpen;
+    private BaseCounter markedCounter;
+    private Vector3 markedPosition;
 
     private Sprite panelSprite;
     private Sprite headerSprite;
@@ -172,7 +214,11 @@ public class CounterManagementUI : MonoBehaviour
     private Sprite pillSprite;
     private Sprite barSprite;
     private Sprite circleSprite;
+    private Sprite swatchSprite;
+    private Sprite ringSprite;
     private Sprite triangleSprite;
+    private Sprite cellSprite;
+    private Sprite frameSprite;
 
     // ================================================================== lifecycle
 
@@ -206,6 +252,8 @@ public class CounterManagementUI : MonoBehaviour
         if (gridStep <= 0.01f) gridStep = 1.5f;
         points = Mathf.Max(0, startingPoints);
 
+        LoadChefColor();
+
         BuildBlueprints();
         RefreshCounterList();
         BuildInterface();
@@ -231,6 +279,8 @@ public class CounterManagementUI : MonoBehaviour
 
         SaveLayout();
         if (canvasRoot != null) Destroy(canvasRoot);
+        if (gridRoot != null) Destroy(gridRoot);
+        if (selectionRoot != null) Destroy(selectionRoot);
 
         if (Instance == this)
         {
@@ -296,6 +346,7 @@ public class CounterManagementUI : MonoBehaviour
 
         HandleViewKeys();
         HandleWorldPointer();
+        UpdateSelectionMarker();
     }
 
     /// <summary>Left/right rotates the top down view, up/down changes how steep it is.</summary>
@@ -454,6 +505,11 @@ public class CounterManagementUI : MonoBehaviour
         return Mathf.Round(value / gridStep) * gridStep;
     }
 
+    private Vector3 SnapToGrid(Vector3 position)
+    {
+        return new Vector3(SnapToGrid(position.x), position.y, SnapToGrid(position.z));
+    }
+
     private bool TryGetGroundPoint(float planeHeight, out Vector3 point)
     {
         point = Vector3.zero;
@@ -539,6 +595,8 @@ public class CounterManagementUI : MonoBehaviour
         {
             RefreshCounterList();
             ApplyPanelScale();
+            EnsureWorldHelpers();
+            RefreshWorldGrid();
         }
 
         panelOpen = visible;
@@ -553,6 +611,11 @@ public class CounterManagementUI : MonoBehaviour
         panelRoot.SetActive(visible);
         SetHudVisible(true);
 
+        // Darken the kitchen and show the placement grid while the window is open.
+        if (dimRoot != null) dimRoot.SetActive(visible);
+        if (gridRoot != null) gridRoot.SetActive(visible);
+        if (!visible && selectionRoot != null) selectionRoot.SetActive(false);
+
         if (player != null) player.SelectCounter(visible ? selected : null);
 
         if (visible)
@@ -560,6 +623,7 @@ public class CounterManagementUI : MonoBehaviour
             RefreshInterface();
             ResetTopView();
             EnterTopView();
+            UpdateSelectionMarker(true);
         }
         else
         {
@@ -684,7 +748,7 @@ public class CounterManagementUI : MonoBehaviour
         if (selected == null) return false;
         if (!TryGetBounds(selected, out Bounds bounds)) return false;
 
-        Vector3 target = selected.transform.position + direction * gridStep;
+        Vector3 target = SnapToGrid(selected.transform.position + direction * gridStep);
         Vector3 boxBase = new Vector3(target.x, bounds.min.y, target.z);
 
         if (!CanPlaceAt(boxBase, bounds.size, selected.transform.position.y, selected.transform)) return false;
@@ -958,8 +1022,13 @@ public class CounterManagementUI : MonoBehaviour
         pillSprite = CreateRoundedSprite(128, 30, PillFill, Accent, 2, true);
         barSprite = CreateRoundedSprite(32, 14, Accent, Accent, 0, false);
         circleSprite = CreateRoundedSprite(64, 32, Accent, Accent, 0, false);
+        swatchSprite = CreateRoundedSprite(64, 32, Color.white, Color.white, 0, false);
+        ringSprite = CreateRoundedSprite(64, 32, new Color32(0, 0, 0, 0), Color.white, 4, false);
         triangleSprite = CreateTriangleSprite(48);
+        cellSprite = CreateGridCellSprite(128, 4, Mathf.Max(0.1f, gridStep));
+        frameSprite = CreateFrameSprite(128);
 
+        BuildDim(root);
         BuildHud(root);
         BuildPanel(root);
         BuildGameOver(root);
@@ -1077,12 +1146,24 @@ public class CounterManagementUI : MonoBehaviour
         AddWindowDrag(shopCard);
 
         RectTransform shopTitle = CreateRect("ShopTitle", shopCard);
-        SetTopLeft(shopTitle, 24f, 12f, 300f, 24f);
-        AddText(shopTitle, "SHOP", 20f, TextMuted, TextAlignmentOptions.Left, true);
+        SetTopLeft(shopTitle, 24f, 12f, 150f, 24f);
+        shopSectionLabel = AddText(shopTitle, "SHOP", 20f, TextMuted, TextAlignmentOptions.Left, true);
+
+        RectTransform tabRect = CreateRect("ShopTab", shopCard);
+        SetTopLeft(tabRect, 182f, 6f, 88f, 32f);
+        MakeButton(tabRect, darkButtonSprite, ButtonColors(), () => SetShopPage(!chefPageOpen));
+
+        RectTransform tabLabelRect = CreateRect("Label", tabRect);
+        Stretch(tabLabelRect);
+        shopTabLabel = AddText(tabLabelRect, "CHEF", 18f, Accent, TextAlignmentOptions.Center, true);
 
         RectTransform statusRect = CreateRect("Status", shopCard);
-        SetTopLeft(statusRect, 320f, 12f, 352f, 24f);
+        SetTopLeft(statusRect, 286f, 12f, 386f, 24f);
         statusLabel = AddText(statusRect, string.Empty, 20f, Accent, TextAlignmentOptions.Right, false);
+
+        RectTransform rowsRoot = CreateRect("ShopRows", shopCard);
+        Stretch(rowsRoot);
+        shopRowsRoot = rowsRoot.gameObject;
 
         float itemWidth = 656f;
         float itemHeight = 46f;
@@ -1093,8 +1174,14 @@ public class CounterManagementUI : MonoBehaviour
         for (int i = 0; i < shopItems.Count; i++)
         {
             float y = startY + i * (itemHeight + rowGap);
-            BuildShopItem(shopCard, shopItems[i], startX, y, itemWidth, itemHeight);
+            BuildShopItem(rowsRoot, shopItems[i], startX, y, itemWidth, itemHeight);
         }
+
+        RectTransform chefRoot = CreateRect("ChefPage", shopCard);
+        Stretch(chefRoot);
+        chefPageRoot = chefRoot.gameObject;
+        BuildChefPage(chefRoot);
+        SetShopPage(false);
 
         // ---- resize grip: drag it to change the window size
         RectTransform grip = CreateRect("ResizeGrip", panel);
@@ -1111,6 +1198,93 @@ public class CounterManagementUI : MonoBehaviour
         AddImage(gripIcon, triangleSprite, Image.Type.Simple, false);
 
         LoadLayout();
+    }
+
+    // ================================================================== world overlay
+
+    /// <summary>Half transparent black sheet between the kitchen and the window.</summary>
+    private void BuildDim(Transform root)
+    {
+        RectTransform dim = CreateRect("WorldDim", root);
+        Stretch(dim);
+
+        Image image = AddImage(dim, null, Image.Type.Simple, false);
+        image.color = new Color(0f, 0f, 0f, DimAlpha);
+
+        dimRoot = dim.gameObject;
+        dimRoot.SetActive(false);
+    }
+
+    /// <summary>Creates the floor grid and the selection frame once, then reuses them.</summary>
+    private void EnsureWorldHelpers()
+    {
+        if (gridRoot == null && cellSprite != null)
+        {
+            gridRoot = new GameObject("CounterPlacementGrid");
+            SpriteRenderer renderer = gridRoot.AddComponent<SpriteRenderer>();
+            renderer.sprite = cellSprite;
+            renderer.drawMode = SpriteDrawMode.Tiled;
+            renderer.tileMode = SpriteTileMode.Continuous;
+            renderer.color = GridLine;
+            gridRoot.transform.rotation = Quaternion.Euler(-90f, 0f, 0f);
+            gridRoot.SetActive(false);
+        }
+
+        if (selectionRoot == null && frameSprite != null)
+        {
+            selectionRoot = new GameObject("CounterSelectionFrame");
+            SpriteRenderer renderer = selectionRoot.AddComponent<SpriteRenderer>();
+            renderer.sprite = frameSprite;
+            renderer.color = SelectionLine;
+            selectionRoot.transform.rotation = Quaternion.Euler(-90f, 0f, 0f);
+            selectionRoot.SetActive(false);
+        }
+    }
+
+    /// <summary>Lays the placement grid over the kitchen, aligned to the same grid the counters use.</summary>
+    private void RefreshWorldGrid()
+    {
+        if (gridRoot == null || gridStep <= 0.01f) return;
+
+        Bounds bounds;
+        if (!TryGetKitchenBounds(out bounds))
+        {
+            bounds = new Bounds(new Vector3(3.2f, 0f, -5.4f), new Vector3(11f, 1f, 12f));
+        }
+
+        float minX = Mathf.Floor((bounds.min.x - GridPadding) / gridStep) * gridStep;
+        float maxX = Mathf.Ceil((bounds.max.x + GridPadding) / gridStep) * gridStep;
+        float minZ = Mathf.Floor((bounds.min.z - GridPadding) / gridStep) * gridStep;
+        float maxZ = Mathf.Ceil((bounds.max.z + GridPadding) / gridStep) * gridStep;
+
+        float sizeX = Mathf.Max(gridStep, maxX - minX);
+        float sizeZ = Mathf.Max(gridStep, maxZ - minZ);
+
+        SpriteRenderer renderer = gridRoot.GetComponent<SpriteRenderer>();
+        if (renderer != null) renderer.size = new Vector2(sizeX, sizeZ);
+
+        // The sprite pivot sits in its bottom left corner, so every line lands on a grid multiple.
+        gridRoot.transform.position = new Vector3(minX, GridHeight, maxZ);
+    }
+
+    /// <summary>Keeps a bright frame on the floor around the counter that is being edited.</summary>
+    private void UpdateSelectionMarker(bool force = false)
+    {
+        if (selectionRoot == null) return;
+
+        bool show = panelOpen && selected != null;
+        if (selectionRoot.activeSelf != show) selectionRoot.SetActive(show);
+        if (!show) return;
+
+        if (!force && markedCounter == selected && markedPosition == selected.transform.position) return;
+
+        markedCounter = selected;
+        markedPosition = selected.transform.position;
+
+        if (!TryGetBounds(selected, out Bounds bounds)) return;
+
+        selectionRoot.transform.localScale = new Vector3(bounds.size.x + 0.32f, bounds.size.z + 0.32f, 1f);
+        selectionRoot.transform.position = new Vector3(bounds.center.x, SelectionHeight, bounds.center.z);
     }
 
     // ================================================================== camera framing
@@ -1391,6 +1565,122 @@ public class CounterManagementUI : MonoBehaviour
         item.BuyLabel = AddText(buyLabelRect, "BUY " + item.Definition.Price, 22f, TextOnAccent, TextAlignmentOptions.Center, true);
     }
 
+    private void BuildChefPage(Transform parent)
+    {
+        float size = 120f;
+        float gap = 16f;
+        int columns = 4;
+        float width = columns * size + (columns - 1) * gap;
+        float startX = (696f - width) * 0.5f;
+        float startY = 52f;
+
+        chefSwatches.Clear();
+
+        for (int i = 0; i < ChefPalette.Length; i++)
+        {
+            int index = i;
+            Color color = ChefPalette[i];
+
+            RectTransform swatch = CreateRect("ChefColor" + i, parent);
+            SetTopLeft(swatch, startX + (i % columns) * (size + gap), startY + (i / columns) * (size + gap), size, size);
+
+            Button button = MakeButton(swatch, swatchSprite, ButtonColors(), () => SelectChefColor(ChefPalette[index]));
+
+            RectTransform ring = CreateRect("Ring", swatch);
+            SetTopLeft(ring, -7f, -7f, size + 14f, size + 14f);
+            Image ringImage = AddImage(ring, ringSprite, Image.Type.Simple, false);
+            ringImage.color = TextMain;
+            ringImage.gameObject.SetActive(false);
+
+            ChefSwatch entry = new ChefSwatch
+            {
+                Color = color,
+                Plate = button.targetGraphic as Image,
+                Ring = ringImage,
+            };
+
+            chefSwatches.Add(entry);
+        }
+
+        RefreshChefPage();
+    }
+
+    private void SetShopPage(bool chef)
+    {
+        chefPageOpen = chef;
+
+        if (shopRowsRoot != null) shopRowsRoot.SetActive(!chef);
+        if (chefPageRoot != null) chefPageRoot.SetActive(chef);
+        if (shopSectionLabel != null) shopSectionLabel.text = chef ? "CHEF" : "SHOP";
+        if (shopTabLabel != null) shopTabLabel.text = chef ? "SHOP" : "CHEF";
+
+        if (chef) RefreshChefPage();
+    }
+
+    private void RefreshChefPage()
+    {
+        for (int i = 0; i < chefSwatches.Count; i++)
+        {
+            ChefSwatch swatch = chefSwatches[i];
+            if (swatch.Plate != null) swatch.Plate.color = swatch.Color;
+
+            if (swatch.Ring == null) continue;
+
+            bool active = chefColorSet && IsSameColor(swatch.Color, chefColor);
+            if (swatch.Ring.gameObject.activeSelf != active) swatch.Ring.gameObject.SetActive(active);
+        }
+    }
+
+    private static bool IsSameColor(Color a, Color b)
+    {
+        return Mathf.Abs(a.r - b.r) < 0.01f && Mathf.Abs(a.g - b.g) < 0.01f && Mathf.Abs(a.b - b.b) < 0.01f;
+    }
+
+    private void LoadChefColor()
+    {
+        if (!PlayerPrefs.HasKey(ChefColorKey)) return;
+
+        string html = PlayerPrefs.GetString(ChefColorKey, string.Empty);
+        if (string.IsNullOrEmpty(html)) return;
+        if (!ColorUtility.TryParseHtmlString("#" + html, out Color color)) return;
+
+        chefColor = color;
+        chefColorSet = true;
+        ApplyChefColor();
+    }
+
+    private void SelectChefColor(Color color)
+    {
+        chefColor = color;
+        chefColorSet = true;
+
+        PlayerPrefs.SetString(ChefColorKey, ColorUtility.ToHtmlStringRGB(color));
+        PlayerPrefs.Save();
+
+        ApplyChefColor();
+        RefreshChefPage();
+    }
+
+    private void ApplyChefColor()
+    {
+        if (!chefColorSet || player == null) return;
+
+        Renderer[] renderers = player.GetComponentsInChildren<Renderer>(true);
+        for (int i = 0; i < renderers.Length; i++)
+        {
+            Renderer renderer = renderers[i];
+            if (renderer == null) continue;
+            if (renderer is ParticleSystemRenderer) continue;
+            if (renderer.gameObject.name.IndexOf("Eye", StringComparison.OrdinalIgnoreCase) >= 0) continue;
+
+            Material material = renderer.material;
+            if (material == null) continue;
+
+            if (material.HasProperty("_BaseColor")) material.SetColor("_BaseColor", chefColor);
+            if (material.HasProperty("_Color")) material.SetColor("_Color", chefColor);
+        }
+    }
+
     private void BuildGameOver(Transform root)
     {
         RectTransform dim = CreateRect("GameOverDim", root);
@@ -1627,6 +1917,66 @@ public class CounterManagementUI : MonoBehaviour
 
         Vector4 border = sliced ? new Vector4(radius + 2f, radius + 2f, radius + 2f, radius + 2f) : Vector4.zero;
         return Sprite.Create(texture, new Rect(0f, 0f, size, size), new Vector2(0.5f, 0.5f), 100f, 0, SpriteMeshType.FullRect, border);
+    }
+
+    /// <summary>Single grid cell, drawn with two thin white lines so it can be tiled.</summary>
+    private Sprite CreateGridCellSprite(int size, int lineWidth, float worldCell)
+    {
+        Texture2D texture = new Texture2D(size, size, TextureFormat.RGBA32, false)
+        {
+            filterMode = FilterMode.Bilinear,
+            wrapMode = TextureWrapMode.Repeat,
+        };
+
+        Color32 line = new Color32(255, 255, 255, 255);
+        Color32 empty = new Color32(255, 255, 255, 0);
+        Color32[] pixels = new Color32[size * size];
+
+        for (int y = 0; y < size; y++)
+        {
+            for (int x = 0; x < size; x++)
+            {
+                bool onLine = x < lineWidth || y < lineWidth;
+                pixels[y * size + x] = onLine ? line : empty;
+            }
+        }
+
+        texture.SetPixels32(pixels);
+        texture.Apply();
+        ownedTextures.Add(texture);
+
+        float pixelsPerUnit = Mathf.Max(1f, size / Mathf.Max(0.1f, worldCell));
+        return Sprite.Create(texture, new Rect(0f, 0f, size, size), Vector2.zero, pixelsPerUnit, 0, SpriteMeshType.FullRect);
+    }
+
+    /// <summary>Empty frame with a soft tint, stretched over the selected counter.</summary>
+    private Sprite CreateFrameSprite(int size)
+    {
+        Texture2D texture = new Texture2D(size, size, TextureFormat.RGBA32, false)
+        {
+            filterMode = FilterMode.Bilinear,
+            wrapMode = TextureWrapMode.Clamp,
+        };
+
+        Color32[] pixels = new Color32[size * size];
+        int border = Mathf.Max(4, size / 20);
+
+        for (int y = 0; y < size; y++)
+        {
+            for (int x = 0; x < size; x++)
+            {
+                bool onBorder = x < border || y < border || x >= size - border || y >= size - border;
+                pixels[y * size + x] = onBorder
+                    ? new Color32(255, 255, 255, 255)
+                    : new Color32(255, 255, 255, 46);
+            }
+        }
+
+        texture.SetPixels32(pixels);
+        texture.Apply();
+        ownedTextures.Add(texture);
+
+        return Sprite.Create(texture, new Rect(0f, 0f, size, size), new Vector2(0.5f, 0.5f), size);
     }
 
     private Sprite CreateTriangleSprite(int size)
