@@ -1,8 +1,9 @@
-using System;
+﻿using System;
 using UnityEngine;
 
 /// <summary>
-/// Stores the chef colour picked in the main menu and applies it to the player model.
+/// Stores the chef look picked in the main menu and applies it to the player model.
+/// Colours live in one string pref, the worn items in one int pref per slot.
 /// </summary>
 public static class ChefCustomization
 {
@@ -10,6 +11,52 @@ public static class ChefCustomization
 
     // Earlier versions stored the colour under this key, keep reading it as a fallback.
     private const string LegacyPrefsKey = "CounterManagement.ChefColor";
+
+    /// <summary>Dress up tabs, in the order the menu shows them.</summary>
+    public enum Slot
+    {
+        Hat = 0,
+        Face = 1,
+        Body = 2,
+    }
+
+    public static readonly string[] SlotLabels = { "HAT", "FACE", "BODY" };
+
+    private static readonly string[] SlotPrefsKeys = { "Chef.Hat", "Chef.Face", "Chef.Body" };
+
+    /// <summary>Items offered per slot. Index 0 is always "nothing".</summary>
+    public static readonly string[][] Items =
+    {
+        new[] { "NONE", "CHEF HAT", "CAP", "BEANIE" },
+        new[] { "NONE", "GLASSES", "MOUSTACHE", "SHADES" },
+        new[] { "NONE", "APRON", "BACKPACK", "BADGE" },
+    };
+
+    /// <summary>Badge colours per item, so the board reads without imported icons.</summary>
+    public static readonly Color[][] ItemColors =
+    {
+        new[]
+        {
+            new Color32(46, 53, 100, 255),
+            new Color32(240, 236, 226, 255),
+            new Color32(86, 148, 232, 255),
+            new Color32(226, 98, 42, 255),
+        },
+        new[]
+        {
+            new Color32(46, 53, 100, 255),
+            new Color32(150, 118, 226, 255),
+            new Color32(120, 86, 58, 255),
+            new Color32(24, 26, 36, 255),
+        },
+        new[]
+        {
+            new Color32(46, 53, 100, 255),
+            new Color32(52, 66, 118, 255),
+            new Color32(72, 196, 200, 255),
+            new Color32(255, 179, 64, 255),
+        },
+    };
 
     /// <summary>Colours offered in the menu.</summary>
     public static readonly Color[] Palette =
@@ -23,6 +70,8 @@ public static class ChefCustomization
         new Color32(120, 198, 108, 255),
         new Color32(240, 236, 226, 255),
     };
+
+    // ------------------------------------------------------------------ colour
 
     public static bool TryGetColor(out Color color)
     {
@@ -42,12 +91,37 @@ public static class ChefCustomization
         PlayerPrefs.Save();
     }
 
-    /// <summary>Tints the body and the head of the chef, leaving eyes and particle effects alone.</summary>
+    // ------------------------------------------------------------------ items
+
+    /// <summary>Item saved for a slot, clamped so a stale pref can never index past the list.</summary>
+    public static int GetItem(Slot slot)
+    {
+        int max = Items[(int)slot].Length - 1;
+        return Mathf.Clamp(PlayerPrefs.GetInt(SlotPrefsKeys[(int)slot], 0), 0, max);
+    }
+
+    public static void SaveItem(Slot slot, int index)
+    {
+        int max = Items[(int)slot].Length - 1;
+        PlayerPrefs.SetInt(SlotPrefsKeys[(int)slot], Mathf.Clamp(index, 0, max));
+        PlayerPrefs.Save();
+    }
+
+    // ------------------------------------------------------------------ application
+
+    /// <summary>Tints the body and the head of the chef, then hangs the chosen items on it.</summary>
     public static void ApplyTo(GameObject root)
     {
         if (root == null) return;
-        if (!TryGetColor(out Color color)) return;
 
+        if (TryGetColor(out Color color)) Tint(root, color);
+
+        // Cosmetics are built after the tint, otherwise the hat would take the body colour.
+        PlayerCosmetics.Apply(root);
+    }
+
+    private static void Tint(GameObject root, Color color)
+    {
         Renderer[] renderers = root.GetComponentsInChildren<Renderer>(true);
         for (int i = 0; i < renderers.Length; i++)
         {
@@ -55,6 +129,7 @@ public static class ChefCustomization
             if (renderer == null) continue;
             if (renderer is ParticleSystemRenderer) continue;
             if (renderer.gameObject.name.IndexOf("Eye", StringComparison.OrdinalIgnoreCase) >= 0) continue;
+            if (PlayerCosmetics.IsCosmetic(renderer.transform)) continue;
 
             Material material = renderer.material;
             if (material == null) continue;

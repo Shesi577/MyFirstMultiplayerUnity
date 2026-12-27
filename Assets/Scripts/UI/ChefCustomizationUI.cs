@@ -7,15 +7,25 @@ using UnityEngine.SceneManagement;
 using UnityEngine.UI;
 
 /// <summary>
-/// Chef colour picker for the main menu.
-/// The whole screen is generated at runtime, so the menu scene needs no extra objects.
-/// The chosen colour is stored by <see cref="ChefCustomization"/> and applied to the chef
-/// when a game scene loads.
+/// Dress up board for the main menu, built to look like the PEAK customisation screens:
+/// a navy panel with a dashed frame, ribbons for the tabs and round badges for the picks.
+/// Four tabs cover the body colour plus the hat, face and body items. Everything is stored by
+/// <see cref="ChefCustomization"/> and worn by the chef when a game scene loads.
 /// </summary>
 public class ChefCustomizationUI : MonoBehaviour
 {
     private const float ReferenceWidth = 1920f;
     private const float ReferenceHeight = 1080f;
+
+    private const float PanelWidth = 820f;
+    private const float PanelHeight = 640f;
+    private const float BadgeSize = 130f;
+    private const float BadgeGap = 40f;
+    private const float BadgeRowPitch = 168f;
+    private const float GridTop = 200f;
+    private const int Columns = 4;
+
+    private const int ColourTab = 0;
 
     // ------------------------------------------------------------------ palette
     private static readonly Color Accent = new Color32(226, 98, 42, 255);
@@ -26,20 +36,29 @@ public class ChefCustomizationUI : MonoBehaviour
     private static readonly Color TextMutedColor = new Color32(206, 196, 178, 255);
     private static readonly Color PanelFill = new Color32(23, 27, 58, 250);
     private static readonly Color PanelBorder = new Color32(242, 227, 198, 255);
-    private static readonly Color BadgeRim = new Color32(242, 227, 198, 255);
+    private static readonly Color TabFill = new Color32(40, 47, 90, 255);
+    private static readonly Color TabBorder = new Color32(242, 227, 198, 120);
 
     private static ChefCustomizationUI instance;
 
     private GameObject canvasRoot;
     private GameObject panelRoot;
+    private RectTransform gridRoot;
     private Image dotImage;
+    private TextMeshProUGUI subtitleLabel;
 
-    private readonly List<Image> swatchRings = new List<Image>();
+    private int activeTab;
+
+    private readonly List<Image> tabImages = new List<Image>();
+    private readonly List<TextMeshProUGUI> tabTexts = new List<TextMeshProUGUI>();
+    private readonly List<GameObject> badgeObjects = new List<GameObject>();
+    private readonly List<Image> badgeRings = new List<Image>();
     private readonly List<Texture2D> ownedTextures = new List<Texture2D>();
 
     private Sprite panelSprite;
     private Sprite ribbonSprite;
     private Sprite backRibbonSprite;
+    private Sprite tabSprite;
     private Sprite plateSprite;
     private Sprite rimSprite;
     private Sprite ringSprite;
@@ -56,7 +75,7 @@ public class ChefCustomizationUI : MonoBehaviour
     private static void SceneManager_SceneLoaded(Scene scene, LoadSceneMode mode)
     {
         if (FindFirstObjectByType<ChefCustomizationUI>() != null) return;
-        // Only the main menu gets the picker; game scenes just apply the saved colour.
+        // Only the main menu gets the board; game scenes just wear the saved look.
         if (FindFirstObjectByType<MainMenuUI>() == null) return;
 
         GameObject holder = new GameObject("ChefCustomizationUI");
@@ -120,8 +139,9 @@ public class ChefCustomizationUI : MonoBehaviour
         panelSprite = CreateDashedSprite(192, 28, PanelFill, PanelBorder, 4, 20, true);
         ribbonSprite = CreateRibbonSprite(128, 44, 18, Accent, AccentShade);
         backRibbonSprite = CreateRibbonSprite(128, 44, 18, DangerFill, DangerShade);
+        tabSprite = CreateRoundedSprite(96, 20, TabFill, TabBorder, 3, true);
         plateSprite = CreateRoundedSprite(96, 48, Color.white, Color.white, 0, false);
-        rimSprite = CreateRoundedSprite(96, 48, new Color32(0, 0, 0, 0), BadgeRim, 10, false);
+        rimSprite = CreateRoundedSprite(96, 48, new Color32(0, 0, 0, 0), PanelBorder, 10, false);
         ringSprite = CreateRoundedSprite(96, 48, new Color32(0, 0, 0, 0), Accent, 7, false);
 
         BuildOpenButton(root);
@@ -131,7 +151,7 @@ public class ChefCustomizationUI : MonoBehaviour
         SetPanelVisible(false);
     }
 
-    /// <summary>Orange ribbon in the bottom right corner that opens the badge board.</summary>
+    /// <summary>Orange ribbon in the bottom right corner that opens the board.</summary>
     private void BuildOpenButton(Transform root)
     {
         RectTransform rect = CreateRect("ChefButton", root);
@@ -153,7 +173,7 @@ public class ChefCustomizationUI : MonoBehaviour
         text.characterSpacing = 4f;
     }
 
-    /// <summary>Badge board with one round patch per colour, closed with a red BACK ribbon.</summary>
+    /// <summary>Panel frame: title, tab ribbons, badge grid and the red BACK ribbon.</summary>
     private void BuildPanel(Transform root)
     {
         RectTransform holder = CreateRect("ChefPanelRoot", root);
@@ -171,63 +191,253 @@ public class ChefCustomizationUI : MonoBehaviour
         dimButton.onClick.AddListener(() => SetPanelVisible(false));
 
         RectTransform panel = CreateRect("Panel", holder);
-        SetCentered(panel, 0f, 0f, 820f, 560f);
+        SetCentered(panel, 0f, 0f, PanelWidth, PanelHeight);
         AddImage(panel, panelSprite, Image.Type.Sliced, true);
 
         RectTransform title = CreateRect("Title", panel);
-        SetTopLeft(title, 0f, 20f, 820f, 64f);
+        SetTopLeft(title, 0f, 20f, PanelWidth, 64f);
         TextMeshProUGUI titleText = AddText(title, "CHEF", 52f, TextMain, TextAlignmentOptions.Center, true);
         titleText.characterSpacing = 10f;
 
         RectTransform subtitle = CreateRect("Subtitle", panel);
-        SetTopLeft(subtitle, 0f, 84f, 820f, 26f);
-        TextMeshProUGUI subtitleText = AddText(subtitle, "PICK A COLOUR", 20f, TextMutedColor, TextAlignmentOptions.Center, true);
-        subtitleText.characterSpacing = 6f;
+        SetTopLeft(subtitle, 0f, 88f, PanelWidth, 26f);
+        subtitleLabel = AddText(subtitle, "PICK A COLOUR", 20f, TextMutedColor, TextAlignmentOptions.Center, true);
+        subtitleLabel.characterSpacing = 6f;
 
-        float size = 140f;
-        float gap = 30f;
-        int columns = 4;
-        float width = columns * size + (columns - 1) * gap;
-        float startX = (820f - width) * 0.5f;
-        float startY = 118f;
+        BuildTabs(panel);
 
-        swatchRings.Clear();
-
-        for (int i = 0; i < ChefCustomization.Palette.Length; i++)
-        {
-            int index = i;
-            Color color = ChefCustomization.Palette[i];
-
-            RectTransform badge = CreateRect("Badge" + i, panel);
-            SetTopLeft(badge, startX + (i % columns) * (size + gap), startY + (i / columns) * (size + gap), size, size);
-
-            RectTransform rim = CreateRect("Rim", badge);
-            SetTopLeft(rim, -8f, -8f, size + 16f, size + 16f);
-            AddImage(rim, rimSprite, Image.Type.Simple, false);
-
-            RectTransform swatch = CreateRect("Swatch", badge);
-            SetTopLeft(swatch, 5f, 5f, size - 10f, size - 10f);
-            Button button = MakeButton(swatch, plateSprite, () => SelectColor(ChefCustomization.Palette[index]));
-
-            Image plate = button.targetGraphic as Image;
-            if (plate != null) plate.color = color;
-
-            RectTransform ring = CreateRect("Selected", badge);
-            SetTopLeft(ring, -18f, -18f, size + 36f, size + 36f);
-            Image ringImage = AddImage(ring, ringSprite, Image.Type.Simple, false);
-            ringImage.gameObject.SetActive(false);
-
-            swatchRings.Add(ringImage);
-        }
+        gridRoot = CreateRect("Grid", panel);
+        SetTopLeft(gridRoot, 0f, 0f, PanelWidth, PanelHeight);
 
         RectTransform back = CreateRect("BackButton", panel);
-        SetTopLeft(back, 290f, 452f, 240f, 68f);
+        SetTopLeft(back, (PanelWidth - 240f) * 0.5f, 552f, 240f, 68f);
         MakeButton(back, backRibbonSprite, () => SetPanelVisible(false));
 
         RectTransform backLabel = CreateRect("Label", back);
         Stretch(backLabel);
         TextMeshProUGUI backText = AddText(backLabel, "BACK", 26f, TextMain, TextAlignmentOptions.Center, true);
-        backText.characterSpacing = 6f;
+        backText.characterSpacing = 8f;
+    }
+
+    /// <summary>Colour, hat, face and body tabs, drawn as small ribbons.</summary>
+    private void BuildTabs(Transform panel)
+    {
+        tabImages.Clear();
+        tabTexts.Clear();
+
+        float width = 178f;
+        float height = 50f;
+        float gap = 12f;
+        int count = ChefCustomization.SlotLabels.Length + 1;
+        float total = count * width + (count - 1) * gap;
+        float startX = (PanelWidth - total) * 0.5f;
+
+        for (int i = 0; i < count; i++)
+        {
+            int index = i;
+            string label = i == ColourTab ? "COLOUR" : ChefCustomization.SlotLabels[i - 1];
+
+            RectTransform tab = CreateRect("Tab_" + label, panel);
+            SetTopLeft(tab, startX + i * (width + gap), 126f, width, height);
+
+            Button button = MakeButton(tab, tabSprite, () => SetTab(index));
+            Image image = button.targetGraphic as Image;
+            if (image != null) tabImages.Add(image);
+
+            RectTransform labelRect = CreateRect("Label", tab);
+            Stretch(labelRect);
+            TextMeshProUGUI text = AddText(labelRect, label, 22f, TextMutedColor, TextAlignmentOptions.Center, true);
+            text.characterSpacing = 5f;
+            tabTexts.Add(text);
+        }
+    }
+
+    // ================================================================== badge grid
+
+    private void SetTab(int tab)
+    {
+        if (activeTab == tab)
+        {
+            RefreshSelection();
+            return;
+        }
+
+        activeTab = tab;
+        RebuildGrid();
+        RefreshSelection();
+        RefreshTabs();
+    }
+
+    /// <summary>Clears the grid and lays out the picks of the active tab.</summary>
+    private void RebuildGrid()
+    {
+        for (int i = 0; i < badgeObjects.Count; i++)
+        {
+            if (badgeObjects[i] != null) Destroy(badgeObjects[i]);
+        }
+
+        badgeObjects.Clear();
+        badgeRings.Clear();
+
+        if (gridRoot == null) return;
+
+        int count = CountForTab(activeTab);
+        int rows = Mathf.Max(1, Mathf.CeilToInt(count / (float)Columns));
+        float width = Columns * BadgeSize + (Columns - 1) * BadgeGap;
+        float startX = (PanelWidth - width) * 0.5f;
+        float startY = rows == 1 ? GridTop + 80f : GridTop;
+
+        for (int i = 0; i < count; i++)
+        {
+            int index = i;
+            int column = i % Columns;
+            int row = i / Columns;
+
+            RectTransform badge = CreateRect("Badge" + i, gridRoot);
+            SetTopLeft(
+                badge,
+                startX + column * (BadgeSize + BadgeGap),
+                startY + row * BadgeRowPitch,
+                BadgeSize,
+                BadgeSize);
+            badgeObjects.Add(badge.gameObject);
+
+            RectTransform rim = CreateRect("Rim", badge);
+            SetTopLeft(rim, -8f, -8f, BadgeSize + 16f, BadgeSize + 16f);
+            AddImage(rim, rimSprite, Image.Type.Simple, false);
+
+            RectTransform swatch = CreateRect("Swatch", badge);
+            SetTopLeft(swatch, 5f, 5f, BadgeSize - 10f, BadgeSize - 10f);
+            Button button = MakeButton(swatch, plateSprite, () => SelectEntry(index));
+
+            Image plate = button.targetGraphic as Image;
+            if (plate != null) plate.color = ColorForEntry(activeTab, i);
+
+            RectTransform ring = CreateRect("Selected", badge);
+            SetTopLeft(ring, -18f, -18f, BadgeSize + 36f, BadgeSize + 36f);
+            Image ringImage = AddImage(ring, ringSprite, Image.Type.Simple, false);
+            ringImage.gameObject.SetActive(false);
+            badgeRings.Add(ringImage);
+
+            string caption = CaptionForEntry(activeTab, i);
+            if (string.IsNullOrEmpty(caption)) continue;
+
+            RectTransform captionRect = CreateRect("Caption", badge);
+            SetTopLeft(captionRect, -BadgeGap * 0.5f, BadgeSize + 16f, BadgeSize + BadgeGap, 24f);
+            TextMeshProUGUI captionText = AddText(captionRect, caption, 17f, TextMutedColor, TextAlignmentOptions.Center, true);
+            captionText.characterSpacing = 3f;
+        }
+    }
+
+    private static int CountForTab(int tab)
+    {
+        if (tab == ColourTab) return ChefCustomization.Palette.Length;
+        return ChefCustomization.Items[tab - 1].Length;
+    }
+
+    private static Color ColorForEntry(int tab, int index)
+    {
+        if (tab == ColourTab) return ChefCustomization.Palette[index];
+        return ChefCustomization.ItemColors[tab - 1][index];
+    }
+
+    private static string CaptionForEntry(int tab, int index)
+    {
+        if (tab == ColourTab) return string.Empty;
+        return ChefCustomization.Items[tab - 1][index];
+    }
+
+    // ================================================================== state
+
+    private void SelectEntry(int index)
+    {
+        if (activeTab == ColourTab)
+        {
+            ChefCustomization.SaveColor(ChefCustomization.Palette[index]);
+        }
+        else
+        {
+            ChefCustomization.SaveItem((ChefCustomization.Slot)(activeTab - 1), index);
+        }
+
+        // Only the rings change, so the grid itself can stay.
+        RefreshDot();
+        RefreshSelection();
+    }
+
+    private void Refresh()
+    {
+        RefreshDot();
+        RefreshTabs();
+        RebuildGrid();
+        RefreshSelection();
+    }
+
+    private void RefreshDot()
+    {
+        if (dotImage == null) return;
+
+        dotImage.color = ChefCustomization.TryGetColor(out Color color)
+            ? color
+            : ChefCustomization.Palette[0];
+    }
+
+    private void RefreshTabs()
+    {
+        for (int i = 0; i < tabImages.Count; i++)
+        {
+            bool active = i == activeTab;
+            Image image = tabImages[i];
+            if (image != null) image.sprite = active ? ribbonSprite : tabSprite;
+            if (i < tabTexts.Count && tabTexts[i] != null)
+            {
+                tabTexts[i].color = active ? TextMain : TextMutedColor;
+            }
+        }
+
+        if (subtitleLabel == null) return;
+
+        if (activeTab == ColourTab)
+        {
+            subtitleLabel.text = "PICK A COLOUR";
+        }
+        else
+        {
+            subtitleLabel.text = "PICK YOUR " + ChefCustomization.SlotLabels[activeTab - 1];
+        }
+    }
+
+    private void RefreshSelection()
+    {
+        if (activeTab == ColourTab)
+        {
+            bool hasColor = ChefCustomization.TryGetColor(out Color color);
+            if (!hasColor) color = ChefCustomization.Palette[0];
+
+            for (int i = 0; i < badgeRings.Count; i++)
+            {
+                SetRing(badgeRings[i], hasColor && IsSameColor(ChefCustomization.Palette[i], color));
+            }
+
+            return;
+        }
+
+        int selected = ChefCustomization.GetItem((ChefCustomization.Slot)(activeTab - 1));
+        for (int i = 0; i < badgeRings.Count; i++)
+        {
+            SetRing(badgeRings[i], i == selected);
+        }
+    }
+
+    private static void SetRing(Image ring, bool active)
+    {
+        if (ring == null) return;
+        if (ring.gameObject.activeSelf != active) ring.gameObject.SetActive(active);
+    }
+
+    private static bool IsSameColor(Color a, Color b)
+    {
+        return Mathf.Abs(a.r - b.r) < 0.01f && Mathf.Abs(a.g - b.g) < 0.01f && Mathf.Abs(a.b - b.b) < 0.01f;
     }
 
     private void SetPanelVisible(bool visible)
@@ -236,34 +446,6 @@ public class ChefCustomizationUI : MonoBehaviour
 
         if (visible) Refresh();
         panelRoot.SetActive(visible);
-    }
-
-    private void SelectColor(Color color)
-    {
-        ChefCustomization.SaveColor(color);
-        Refresh();
-    }
-
-    private void Refresh()
-    {
-        bool hasColor = ChefCustomization.TryGetColor(out Color color);
-        if (!hasColor) color = ChefCustomization.Palette[0];
-
-        if (dotImage != null) dotImage.color = color;
-
-        for (int i = 0; i < swatchRings.Count; i++)
-        {
-            Image ring = swatchRings[i];
-            if (ring == null) continue;
-
-            bool active = hasColor && IsSameColor(ChefCustomization.Palette[i], color);
-            if (ring.gameObject.activeSelf != active) ring.gameObject.SetActive(active);
-        }
-    }
-
-    private static bool IsSameColor(Color a, Color b)
-    {
-        return Mathf.Abs(a.r - b.r) < 0.01f && Mathf.Abs(a.g - b.g) < 0.01f && Mathf.Abs(a.b - b.b) < 0.01f;
     }
 
     // ================================================================== ui helpers
