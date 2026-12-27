@@ -36,6 +36,9 @@ public class Player : MonoBehaviour, IKitchenObjectParent
     {
         gameInput.OnInteractAction += GameInput_OnInteractAction;
         gameInput.OnInteractAlternateAction += GameInput_OnInteractAlternateAction;
+
+        // Colour picked in the main menu.
+        ChefCustomization.ApplyTo(gameObject);
     }
 
     private void GameInput_OnInteractAction(object sender, EventArgs e)

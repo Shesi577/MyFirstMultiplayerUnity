@@ -19,8 +19,7 @@ using UnityEngine.UI;
 /// Opening the screen tilts the camera into a top down view of the kitchen (arrow keys
 /// rotate it, click selects a counter, holding the mouse button drags it around),
 /// darkens the world with a 50% black sheet, draws the placement grid on the floor and
-/// frames the selected counter. The shop card can flip to a chef customisation page.
-/// Closing the screen flies the camera back to the gameplay angle.
+/// frames the selected counter. Closing the screen flies the camera back to the gameplay angle.
 /// </summary>
 public class CounterManagementUI : MonoBehaviour
 {
@@ -57,7 +56,6 @@ public class CounterManagementUI : MonoBehaviour
     private const float GridPadding = 3f;
     private const float DimAlpha = 0.5f;
 
-    private const string ChefColorKey = "CounterManagement.ChefColor";
     private const string PanelXKey = "CounterManagement.PanelX";
     private const string PanelYKey = "CounterManagement.PanelY";
     private const string PanelScaleKey = "CounterManagement.PanelScale";
@@ -83,18 +81,6 @@ public class CounterManagementUI : MonoBehaviour
     private static readonly Color GridLine = new Color32(255, 214, 150, 120);
     private static readonly Color SelectionLine = new Color32(255, 179, 64, 235);
 
-    // Colours available in the chef customisation page.
-    private static readonly Color[] ChefPalette =
-    {
-        new Color32(255, 179, 64, 255),
-        new Color32(238, 106, 72, 255),
-        new Color32(226, 88, 138, 255),
-        new Color32(150, 118, 226, 255),
-        new Color32(86, 148, 232, 255),
-        new Color32(72, 196, 200, 255),
-        new Color32(120, 198, 108, 255),
-        new Color32(240, 236, 226, 255),
-    };
 
     // ------------------------------------------------------------------ shop setup
     private sealed class CounterDefinition
@@ -109,13 +95,6 @@ public class CounterManagementUI : MonoBehaviour
             Type = type;
             Price = price;
         }
-    }
-
-    private sealed class ChefSwatch
-    {
-        public Color Color;
-        public Image Plate;
-        public Image Ring;
     }
 
     private sealed class ShopItem
@@ -155,7 +134,6 @@ public class CounterManagementUI : MonoBehaviour
 
     private readonly List<ShopItem> shopItems = new List<ShopItem>();
     private readonly List<Button> moveButtons = new List<Button>();
-    private readonly List<ChefSwatch> chefSwatches = new List<ChefSwatch>();
     private readonly List<BaseCounter> countersInKitchen = new List<BaseCounter>();
     private readonly List<Texture2D> ownedTextures = new List<Texture2D>();
 
@@ -194,13 +172,6 @@ public class CounterManagementUI : MonoBehaviour
     private TextMeshProUGUI selectedLabel;
     private TextMeshProUGUI statusLabel;
     private TextMeshProUGUI deliveredLabel;
-    private TextMeshProUGUI shopSectionLabel;
-    private TextMeshProUGUI shopTabLabel;
-    private GameObject shopRowsRoot;
-    private GameObject chefPageRoot;
-    private Color chefColor;
-    private bool chefColorSet;
-    private bool chefPageOpen;
     private BaseCounter markedCounter;
     private Vector3 markedPosition;
 
@@ -214,8 +185,6 @@ public class CounterManagementUI : MonoBehaviour
     private Sprite pillSprite;
     private Sprite barSprite;
     private Sprite circleSprite;
-    private Sprite swatchSprite;
-    private Sprite ringSprite;
     private Sprite triangleSprite;
     private Sprite cellSprite;
     private Sprite frameSprite;
@@ -251,8 +220,6 @@ public class CounterManagementUI : MonoBehaviour
 
         if (gridStep <= 0.01f) gridStep = 1.5f;
         points = Mathf.Max(0, startingPoints);
-
-        LoadChefColor();
 
         BuildBlueprints();
         RefreshCounterList();
@@ -1022,8 +989,6 @@ public class CounterManagementUI : MonoBehaviour
         pillSprite = CreateRoundedSprite(128, 30, PillFill, Accent, 2, true);
         barSprite = CreateRoundedSprite(32, 14, Accent, Accent, 0, false);
         circleSprite = CreateRoundedSprite(64, 32, Accent, Accent, 0, false);
-        swatchSprite = CreateRoundedSprite(64, 32, Color.white, Color.white, 0, false);
-        ringSprite = CreateRoundedSprite(64, 32, new Color32(0, 0, 0, 0), Color.white, 4, false);
         triangleSprite = CreateTriangleSprite(48);
         cellSprite = CreateGridCellSprite(128, 4, Mathf.Max(0.1f, gridStep));
         frameSprite = CreateFrameSprite(128);
@@ -1146,24 +1111,12 @@ public class CounterManagementUI : MonoBehaviour
         AddWindowDrag(shopCard);
 
         RectTransform shopTitle = CreateRect("ShopTitle", shopCard);
-        SetTopLeft(shopTitle, 24f, 12f, 150f, 24f);
-        shopSectionLabel = AddText(shopTitle, "SHOP", 20f, TextMuted, TextAlignmentOptions.Left, true);
-
-        RectTransform tabRect = CreateRect("ShopTab", shopCard);
-        SetTopLeft(tabRect, 182f, 6f, 88f, 32f);
-        MakeButton(tabRect, darkButtonSprite, ButtonColors(), () => SetShopPage(!chefPageOpen));
-
-        RectTransform tabLabelRect = CreateRect("Label", tabRect);
-        Stretch(tabLabelRect);
-        shopTabLabel = AddText(tabLabelRect, "CHEF", 18f, Accent, TextAlignmentOptions.Center, true);
+        SetTopLeft(shopTitle, 24f, 12f, 300f, 24f);
+        AddText(shopTitle, "SHOP", 20f, TextMuted, TextAlignmentOptions.Left, true);
 
         RectTransform statusRect = CreateRect("Status", shopCard);
-        SetTopLeft(statusRect, 286f, 12f, 386f, 24f);
+        SetTopLeft(statusRect, 320f, 12f, 352f, 24f);
         statusLabel = AddText(statusRect, string.Empty, 20f, Accent, TextAlignmentOptions.Right, false);
-
-        RectTransform rowsRoot = CreateRect("ShopRows", shopCard);
-        Stretch(rowsRoot);
-        shopRowsRoot = rowsRoot.gameObject;
 
         float itemWidth = 656f;
         float itemHeight = 46f;
@@ -1174,14 +1127,8 @@ public class CounterManagementUI : MonoBehaviour
         for (int i = 0; i < shopItems.Count; i++)
         {
             float y = startY + i * (itemHeight + rowGap);
-            BuildShopItem(rowsRoot, shopItems[i], startX, y, itemWidth, itemHeight);
+            BuildShopItem(shopCard, shopItems[i], startX, y, itemWidth, itemHeight);
         }
-
-        RectTransform chefRoot = CreateRect("ChefPage", shopCard);
-        Stretch(chefRoot);
-        chefPageRoot = chefRoot.gameObject;
-        BuildChefPage(chefRoot);
-        SetShopPage(false);
 
         // ---- resize grip: drag it to change the window size
         RectTransform grip = CreateRect("ResizeGrip", panel);
@@ -1563,122 +1510,6 @@ public class CounterManagementUI : MonoBehaviour
         RectTransform buyLabelRect = CreateRect("Label", buyRect);
         Stretch(buyLabelRect);
         item.BuyLabel = AddText(buyLabelRect, "BUY " + item.Definition.Price, 22f, TextOnAccent, TextAlignmentOptions.Center, true);
-    }
-
-    private void BuildChefPage(Transform parent)
-    {
-        float size = 120f;
-        float gap = 16f;
-        int columns = 4;
-        float width = columns * size + (columns - 1) * gap;
-        float startX = (696f - width) * 0.5f;
-        float startY = 52f;
-
-        chefSwatches.Clear();
-
-        for (int i = 0; i < ChefPalette.Length; i++)
-        {
-            int index = i;
-            Color color = ChefPalette[i];
-
-            RectTransform swatch = CreateRect("ChefColor" + i, parent);
-            SetTopLeft(swatch, startX + (i % columns) * (size + gap), startY + (i / columns) * (size + gap), size, size);
-
-            Button button = MakeButton(swatch, swatchSprite, ButtonColors(), () => SelectChefColor(ChefPalette[index]));
-
-            RectTransform ring = CreateRect("Ring", swatch);
-            SetTopLeft(ring, -7f, -7f, size + 14f, size + 14f);
-            Image ringImage = AddImage(ring, ringSprite, Image.Type.Simple, false);
-            ringImage.color = TextMain;
-            ringImage.gameObject.SetActive(false);
-
-            ChefSwatch entry = new ChefSwatch
-            {
-                Color = color,
-                Plate = button.targetGraphic as Image,
-                Ring = ringImage,
-            };
-
-            chefSwatches.Add(entry);
-        }
-
-        RefreshChefPage();
-    }
-
-    private void SetShopPage(bool chef)
-    {
-        chefPageOpen = chef;
-
-        if (shopRowsRoot != null) shopRowsRoot.SetActive(!chef);
-        if (chefPageRoot != null) chefPageRoot.SetActive(chef);
-        if (shopSectionLabel != null) shopSectionLabel.text = chef ? "CHEF" : "SHOP";
-        if (shopTabLabel != null) shopTabLabel.text = chef ? "SHOP" : "CHEF";
-
-        if (chef) RefreshChefPage();
-    }
-
-    private void RefreshChefPage()
-    {
-        for (int i = 0; i < chefSwatches.Count; i++)
-        {
-            ChefSwatch swatch = chefSwatches[i];
-            if (swatch.Plate != null) swatch.Plate.color = swatch.Color;
-
-            if (swatch.Ring == null) continue;
-
-            bool active = chefColorSet && IsSameColor(swatch.Color, chefColor);
-            if (swatch.Ring.gameObject.activeSelf != active) swatch.Ring.gameObject.SetActive(active);
-        }
-    }
-
-    private static bool IsSameColor(Color a, Color b)
-    {
-        return Mathf.Abs(a.r - b.r) < 0.01f && Mathf.Abs(a.g - b.g) < 0.01f && Mathf.Abs(a.b - b.b) < 0.01f;
-    }
-
-    private void LoadChefColor()
-    {
-        if (!PlayerPrefs.HasKey(ChefColorKey)) return;
-
-        string html = PlayerPrefs.GetString(ChefColorKey, string.Empty);
-        if (string.IsNullOrEmpty(html)) return;
-        if (!ColorUtility.TryParseHtmlString("#" + html, out Color color)) return;
-
-        chefColor = color;
-        chefColorSet = true;
-        ApplyChefColor();
-    }
-
-    private void SelectChefColor(Color color)
-    {
-        chefColor = color;
-        chefColorSet = true;
-
-        PlayerPrefs.SetString(ChefColorKey, ColorUtility.ToHtmlStringRGB(color));
-        PlayerPrefs.Save();
-
-        ApplyChefColor();
-        RefreshChefPage();
-    }
-
-    private void ApplyChefColor()
-    {
-        if (!chefColorSet || player == null) return;
-
-        Renderer[] renderers = player.GetComponentsInChildren<Renderer>(true);
-        for (int i = 0; i < renderers.Length; i++)
-        {
-            Renderer renderer = renderers[i];
-            if (renderer == null) continue;
-            if (renderer is ParticleSystemRenderer) continue;
-            if (renderer.gameObject.name.IndexOf("Eye", StringComparison.OrdinalIgnoreCase) >= 0) continue;
-
-            Material material = renderer.material;
-            if (material == null) continue;
-
-            if (material.HasProperty("_BaseColor")) material.SetColor("_BaseColor", chefColor);
-            if (material.HasProperty("_Color")) material.SetColor("_Color", chefColor);
-        }
     }
 
     private void BuildGameOver(Transform root)
