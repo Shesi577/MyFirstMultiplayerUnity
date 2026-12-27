@@ -12,14 +12,15 @@ using UnityEngine.UI;
 /// Counter management screen.
 /// Lets the player rearrange the counters inside the kitchen and buy brand new counters
 /// with points earned from delivered recipes. The whole interface is generated at runtime
-/// (graphite and amber style), so no prefab or scene wiring is required.
+/// (PEAK style cream and navy), so no prefab or scene wiring is required.
 /// The panel is a floating window: drag its title bar to move it and drag the grip in the
 /// bottom right corner to scale it. The position and the size are remembered in PlayerPrefs,
 /// so the window stays where the player put it and never covers the counters by accident.
 /// Opening the screen tilts the camera into a top down view of the kitchen (arrow keys
 /// rotate it, click selects a counter, holding the mouse button drags it around),
-/// darkens the world with a 50% black sheet, draws the placement grid on the floor and
-/// frames the selected counter. Closing the screen flies the camera back to the gameplay angle.
+/// darkens the world with a 50% black sheet and frames the selected counter.
+/// Counters are dragged freely - no grid, no snapping, no placement checks.
+/// Closing the screen flies the camera back to the gameplay angle.
 /// </summary>
 public class CounterManagementUI : MonoBehaviour
 {
@@ -31,12 +32,13 @@ public class CounterManagementUI : MonoBehaviour
     [SerializeField] private int pointsPerDelivery = 2;
 
     [Header("Placement")]
+    // Only used when the shop looks for a spot for a brand new counter; dragging is free.
     [SerializeField] private float gridStep = 1.5f;
 
     private const float ReferenceWidth = 1920f;
     private const float ReferenceHeight = 1080f;
     private const float PanelWidth = 720f;
-    private const float PanelHeight = 1000f;
+    private const float PanelHeight = 780f;
     private const float PlayerClearance = 0.8f;
     private const float MinPanelScale = 0.7f;
     private const float MaxPanelScale = 1.4f;
@@ -50,10 +52,7 @@ public class CounterManagementUI : MonoBehaviour
     private const float TopViewYawStep = 90f;
     private const float TopViewTiltStep = 15f;
     private const float TopViewMaxTilt = 45f;
-    private const float DragStartThreshold = 0.05f;
-    private const float GridHeight = 0.03f;
     private const float SelectionHeight = 0.06f;
-    private const float GridPadding = 3f;
     private const float DimAlpha = 0.5f;
 
     private const string PanelXKey = "CounterManagement.PanelX";
@@ -77,7 +76,6 @@ public class CounterManagementUI : MonoBehaviour
     private static readonly Color ButtonFill = new Color32(46, 53, 100, 255);
     private static readonly Color ButtonBorder = new Color32(242, 227, 198, 190);
     private static readonly Color PillFill = new Color32(16, 19, 44, 255);
-    private static readonly Color GridLine = new Color32(242, 227, 198, 110);
     private static readonly Color SelectionLine = new Color32(255, 168, 96, 235);
     private static readonly Color RibbonShade = new Color32(178, 66, 24, 255);
 
@@ -133,7 +131,6 @@ public class CounterManagementUI : MonoBehaviour
     private int pendingSelectionFrame = -1;
 
     private readonly List<ShopItem> shopItems = new List<ShopItem>();
-    private readonly List<Button> moveButtons = new List<Button>();
     private readonly List<BaseCounter> countersInKitchen = new List<BaseCounter>();
     private readonly List<Texture2D> ownedTextures = new List<Texture2D>();
 
@@ -157,10 +154,8 @@ public class CounterManagementUI : MonoBehaviour
     private BaseCounter draggedCounter;
     private Vector3 draggedOrigin;
     private Vector3 dragOffset;
-    private bool draggedMoved;
 
     private GameObject dimRoot;
-    private GameObject gridRoot;
     private GameObject selectionRoot;
     private GameObject canvasRoot;
     private GameObject hudRoot;
@@ -186,7 +181,6 @@ public class CounterManagementUI : MonoBehaviour
     private Sprite barSprite;
     private Sprite circleSprite;
     private Sprite triangleSprite;
-    private Sprite cellSprite;
     private Sprite frameSprite;
 
     // ================================================================== lifecycle
@@ -246,7 +240,6 @@ public class CounterManagementUI : MonoBehaviour
 
         SaveLayout();
         if (canvasRoot != null) Destroy(canvasRoot);
-        if (gridRoot != null) Destroy(gridRoot);
         if (selectionRoot != null) Destroy(selectionRoot);
 
         if (Instance == this)
@@ -383,7 +376,6 @@ public class CounterManagementUI : MonoBehaviour
 
         draggedCounter = counter;
         draggedOrigin = worldPosition;
-        draggedMoved = false;
         dragOffset = worldPosition - point;
         dragOffset.y = 0f;
     }
@@ -398,83 +390,19 @@ public class CounterManagementUI : MonoBehaviour
         Vector3 position = point + dragOffset;
         position.y = current.y;
 
-        if ((position - draggedOrigin).sqrMagnitude > DragStartThreshold * DragStartThreshold) draggedMoved = true;
-
         draggedCounter.transform.position = position;
         Physics.SyncTransforms();
     }
 
+    /// <summary>Dropping the counter leaves it exactly where the mouse let go.</summary>
     private void FinishDrag()
     {
         if (draggedCounter == null) return;
 
-        BaseCounter counter = draggedCounter;
-        Vector3 origin = draggedOrigin;
-        bool moved = draggedMoved;
-
         draggedCounter = null;
-        draggedMoved = false;
 
-        if (!moved)
-        {
-            counter.transform.position = origin;
-            Physics.SyncTransforms();
-            return;
-        }
-
-        Vector3 current = counter.transform.position;
-        Vector3 baseCell = new Vector3(SnapToGrid(current.x), current.y, SnapToGrid(current.z));
-
-        Vector3 spot = baseCell;
-        bool placed = false;
-
-        // Snap to the nearest free grid cell, starting with the cell under the cursor.
-        for (int ring = 0; ring <= 2 && !placed; ring++)
-        {
-            for (int x = -ring; x <= ring && !placed; x++)
-            {
-                for (int z = -ring; z <= ring && !placed; z++)
-                {
-                    if (Mathf.Max(Mathf.Abs(x), Mathf.Abs(z)) != ring) continue;
-
-                    Vector3 candidate = baseCell + new Vector3(x * gridStep, 0f, z * gridStep);
-                    if (!CanCounterStayAt(counter, candidate)) continue;
-
-                    spot = candidate;
-                    placed = true;
-                }
-            }
-        }
-
-        if (!placed)
-        {
-            counter.transform.position = origin;
-            Physics.SyncTransforms();
-            SetStatus("NO FREE SPACE", true);
-            return;
-        }
-
-        counter.transform.position = spot;
         Physics.SyncTransforms();
-    }
-
-    private bool CanCounterStayAt(BaseCounter counter, Vector3 position)
-    {
-        if (counter == null) return false;
-        if (!TryGetBounds(counter, out Bounds bounds)) return false;
-
-        Vector3 boxBase = new Vector3(position.x, bounds.min.y, position.z);
-        return CanPlaceAt(boxBase, bounds.size, counter.transform.position.y, counter.transform);
-    }
-
-    private float SnapToGrid(float value)
-    {
-        return Mathf.Round(value / gridStep) * gridStep;
-    }
-
-    private Vector3 SnapToGrid(Vector3 position)
-    {
-        return new Vector3(SnapToGrid(position.x), position.y, SnapToGrid(position.z));
+        UpdateSelectionMarker(true);
     }
 
     private bool TryGetGroundPoint(float planeHeight, out Vector3 point)
@@ -563,7 +491,6 @@ public class CounterManagementUI : MonoBehaviour
             RefreshCounterList();
             ApplyPanelScale();
             EnsureWorldHelpers();
-            RefreshWorldGrid();
         }
 
         panelOpen = visible;
@@ -578,9 +505,8 @@ public class CounterManagementUI : MonoBehaviour
         panelRoot.SetActive(visible);
         SetHudVisible(true);
 
-        // Darken the kitchen and show the placement grid while the window is open.
+        // Darken the kitchen while the window is open.
         if (dimRoot != null) dimRoot.SetActive(visible);
-        if (gridRoot != null) gridRoot.SetActive(visible);
         if (!visible && selectionRoot != null) selectionRoot.SetActive(false);
 
         if (player != null) player.SelectCounter(visible ? selected : null);
@@ -606,7 +532,6 @@ public class CounterManagementUI : MonoBehaviour
 
         BaseCounter counter = draggedCounter;
         draggedCounter = null;
-        draggedMoved = false;
 
         if (counter != null)
         {
@@ -700,30 +625,6 @@ public class CounterManagementUI : MonoBehaviour
         selected = counter;
         if (player != null) player.SelectCounter(counter);
         RefreshInterface();
-    }
-
-    private void MoveSelected(Vector3 direction)
-    {
-        if (selected == null) return;
-
-        if (!TryMoveSelected(direction)) SetStatus("NOTHING TO MOVE", true);
-        else SetStatus(string.Empty, false);
-    }
-
-    /// <summary>
-    /// Free placement: the counter steps one grid cell wherever the arrows point, even off the
-    /// kitchen floor, through walls or into the counter next door. Only the grid keeps it tidy.
-    /// </summary>
-    private bool TryMoveSelected(Vector3 direction)
-    {
-        if (selected == null) return false;
-
-        Vector3 target = SnapToGrid(selected.transform.position + direction * gridStep);
-        selected.transform.position = target;
-
-        Physics.SyncTransforms();
-        UpdateSelectionMarker(true);
-        return true;
     }
 
     private void BuyCounter(ShopItem item)
@@ -922,12 +823,6 @@ public class CounterManagementUI : MonoBehaviour
         if (panelPointsLabel != null) panelPointsLabel.text = pointsText;
         if (selectedLabel != null) selectedLabel.text = selected != null ? LabelFor(selected) : "-";
 
-        bool hasSelection = selected != null;
-        for (int i = 0; i < moveButtons.Count; i++)
-        {
-            if (moveButtons[i] != null) moveButtons[i].interactable = hasSelection;
-        }
-
         for (int i = 0; i < shopItems.Count; i++)
         {
             ShopItem item = shopItems[i];
@@ -991,7 +886,6 @@ public class CounterManagementUI : MonoBehaviour
         barSprite = CreateRoundedSprite(32, 14, Accent, Accent, 0, false);
         circleSprite = CreateRoundedSprite(64, 32, Accent, Accent, 0, false);
         triangleSprite = CreateTriangleSprite(48);
-        cellSprite = CreateGridCellSprite(128, 4, Mathf.Max(0.1f, gridStep));
         frameSprite = CreateFrameSprite(128);
 
         BuildDim(root);
@@ -1076,7 +970,7 @@ public class CounterManagementUI : MonoBehaviour
 
         // ---- selected counter
         RectTransform selectedCard = CreateRect("SelectedCard", panel);
-        SetTopLeft(selectedCard, 12f, 96f, 696f, 440f);
+        SetTopLeft(selectedCard, 12f, 96f, 696f, 250f);
         AddImage(selectedCard, cardSprite, Image.Type.Sliced, true);
         AddWindowDrag(selectedCard);
 
@@ -1099,19 +993,20 @@ public class CounterManagementUI : MonoBehaviour
         MakeButton(nextRect, roundButtonSprite, ButtonColors(), () => CycleSelection(1));
         AddTriangle(nextRect, 52f, -90f);
 
-        float padButton = 88f;
-        float padGap = 10f;
-        float padX = (696f - (padButton * 3f + padGap * 2f)) * 0.5f;
-        float padY = 128f;
+        // No move pad any more: counters are dragged straight in the kitchen with the mouse.
+        RectTransform hintTitle = CreateRect("HintTitle", selectedCard);
+        SetTopLeft(hintTitle, 24f, 116f, 648f, 24f);
+        TextMeshProUGUI hintTitleText = AddText(hintTitle, "MOVE IT", 18f, TextMuted, TextAlignmentOptions.Center, true);
+        hintTitleText.characterSpacing = 6f;
 
-        CreateArrowButton(selectedCard, "MoveForward", padX + padButton + padGap, padY, padButton, 0f, 0);
-        CreateArrowButton(selectedCard, "MoveLeft", padX, padY + padButton + padGap, padButton, 90f, 1);
-        CreateArrowButton(selectedCard, "MoveRight", padX + (padButton + padGap) * 2f, padY + padButton + padGap, padButton, -90f, 2);
-        CreateArrowButton(selectedCard, "MoveBack", padX + padButton + padGap, padY + (padButton + padGap) * 2f, padButton, 180f, 3);
+        RectTransform hintRect = CreateRect("Hint", selectedCard);
+        SetTopLeft(hintRect, 48f, 146f, 600f, 90f);
+        TextMeshProUGUI hintText = AddText(hintRect, "HOLD THE LEFT MOUSE BUTTON\nAND DRAG THE COUNTER", 26f, TextMain, TextAlignmentOptions.Center, false);
+        hintText.characterSpacing = 2f;
 
         // ---- shop
         RectTransform shopCard = CreateRect("ShopCard", panel);
-        SetTopLeft(shopCard, 12f, 548f, 696f, 390f);
+        SetTopLeft(shopCard, 12f, 358f, 696f, 360f);
         AddImage(shopCard, cardSprite, Image.Type.Sliced, true);
         AddWindowDrag(shopCard);
 
@@ -1138,7 +1033,7 @@ public class CounterManagementUI : MonoBehaviour
 
         // ---- resize grip: drag it to change the window size
         RectTransform grip = CreateRect("ResizeGrip", panel);
-        SetTopLeft(grip, 660f, 940f, 48f, 48f);
+        SetTopLeft(grip, 660f, 720f, 48f, 48f);
         AddImage(grip, darkButtonSprite, Image.Type.Sliced, true);
 
         UIDragHandler resizeHandler = grip.gameObject.AddComponent<UIDragHandler>();
@@ -1168,21 +1063,9 @@ public class CounterManagementUI : MonoBehaviour
         dimRoot.SetActive(false);
     }
 
-    /// <summary>Creates the floor grid and the selection frame once, then reuses them.</summary>
+    /// <summary>Creates the selection frame once, then reuses it.</summary>
     private void EnsureWorldHelpers()
     {
-        if (gridRoot == null && cellSprite != null)
-        {
-            gridRoot = new GameObject("CounterPlacementGrid");
-            SpriteRenderer renderer = gridRoot.AddComponent<SpriteRenderer>();
-            renderer.sprite = cellSprite;
-            renderer.drawMode = SpriteDrawMode.Tiled;
-            renderer.tileMode = SpriteTileMode.Continuous;
-            renderer.color = GridLine;
-            gridRoot.transform.rotation = Quaternion.Euler(-90f, 0f, 0f);
-            gridRoot.SetActive(false);
-        }
-
         if (selectionRoot == null && frameSprite != null)
         {
             selectionRoot = new GameObject("CounterSelectionFrame");
@@ -1192,32 +1075,6 @@ public class CounterManagementUI : MonoBehaviour
             selectionRoot.transform.rotation = Quaternion.Euler(-90f, 0f, 0f);
             selectionRoot.SetActive(false);
         }
-    }
-
-    /// <summary>Lays the placement grid over the kitchen, aligned to the same grid the counters use.</summary>
-    private void RefreshWorldGrid()
-    {
-        if (gridRoot == null || gridStep <= 0.01f) return;
-
-        Bounds bounds;
-        if (!TryGetKitchenBounds(out bounds))
-        {
-            bounds = new Bounds(new Vector3(3.2f, 0f, -5.4f), new Vector3(11f, 1f, 12f));
-        }
-
-        float minX = Mathf.Floor((bounds.min.x - GridPadding) / gridStep) * gridStep;
-        float maxX = Mathf.Ceil((bounds.max.x + GridPadding) / gridStep) * gridStep;
-        float minZ = Mathf.Floor((bounds.min.z - GridPadding) / gridStep) * gridStep;
-        float maxZ = Mathf.Ceil((bounds.max.z + GridPadding) / gridStep) * gridStep;
-
-        float sizeX = Mathf.Max(gridStep, maxX - minX);
-        float sizeZ = Mathf.Max(gridStep, maxZ - minZ);
-
-        SpriteRenderer renderer = gridRoot.GetComponent<SpriteRenderer>();
-        if (renderer != null) renderer.size = new Vector2(sizeX, sizeZ);
-
-        // The sprite pivot sits in its bottom left corner, so every line lands on a grid multiple.
-        gridRoot.transform.position = new Vector3(minX, GridHeight, maxZ);
     }
 
     /// <summary>Keeps a bright frame on the floor around the counter that is being edited.</summary>
@@ -1559,54 +1416,6 @@ public class CounterManagementUI : MonoBehaviour
         restartText.characterSpacing = 8f;
     }
 
-    private void CreateArrowButton(Transform parent, string name, float x, float y, float size, float rotation, int direction)
-    {
-        RectTransform rect = CreateRect(name, parent);
-        SetTopLeft(rect, x, y, size, size);
-
-        Button button = MakeButton(rect, roundButtonSprite, ButtonColors(), () => MoveSelected(ArrowDirection(direction)));
-        moveButtons.Add(button);
-
-        AddTriangle(rect, size, rotation);
-    }
-
-    /// <summary>
-    /// Directions of the move pad follow the camera, so the arrows always match the screen
-    /// even after the view has been rotated with the arrow keys.
-    /// 0 = up, 1 = left, 2 = right, 3 = down.
-    /// </summary>
-    private Vector3 ArrowDirection(int index)
-    {
-        Vector3 forward = ScreenForwardDirection();
-        Vector3 right = ScreenRightDirection();
-
-        switch (index)
-        {
-            case 0: return forward;
-            case 1: return -right;
-            case 2: return right;
-            default: return -forward;
-        }
-    }
-
-    private Vector3 ScreenForwardDirection()
-    {
-        if (worldCamera == null) return Vector3.forward;
-
-        Vector3 up = worldCamera.transform.up;
-        up.y = 0f;
-        return up.sqrMagnitude < 0.0001f ? Vector3.forward : up.normalized;
-    }
-
-    private Vector3 ScreenRightDirection()
-    {
-        if (worldCamera == null) return Vector3.right;
-
-        Vector3 right = worldCamera.transform.right;
-        right.y = 0f;
-        return right.sqrMagnitude < 0.0001f ? Vector3.right : right.normalized;
-    }
-
     private void AddTriangle(RectTransform parent, float buttonSize, float rotation)
     {
         RectTransform icon = CreateRect("Icon", parent);
@@ -1741,37 +1550,6 @@ public class CounterManagementUI : MonoBehaviour
         return sprite;
     }
 
-    /// <summary>Single grid cell, drawn with two thin white lines so it can be tiled.</summary>
-    private Sprite CreateGridCellSprite(int size, int lineWidth, float worldCell)
-    {
-        Texture2D texture = new Texture2D(size, size, TextureFormat.RGBA32, false)
-        {
-            filterMode = FilterMode.Bilinear,
-            wrapMode = TextureWrapMode.Repeat,
-        };
-
-        Color32 line = new Color32(255, 255, 255, 255);
-        Color32 empty = new Color32(255, 255, 255, 0);
-        Color32[] pixels = new Color32[size * size];
-
-        for (int y = 0; y < size; y++)
-        {
-            for (int x = 0; x < size; x++)
-            {
-                bool onLine = x < lineWidth || y < lineWidth;
-                pixels[y * size + x] = onLine ? line : empty;
-            }
-        }
-
-        texture.SetPixels32(pixels);
-        texture.Apply();
-        ownedTextures.Add(texture);
-
-        float pixelsPerUnit = Mathf.Max(1f, size / Mathf.Max(0.1f, worldCell));
-        return Sprite.Create(texture, new Rect(0f, 0f, size, size), Vector2.zero, pixelsPerUnit, 0, SpriteMeshType.FullRect);
-    }
-
-    /// <summary>Empty frame with a soft tint, stretched over the selected counter.</summary>
     private Sprite CreateFrameSprite(int size)
     {
         Texture2D texture = new Texture2D(size, size, TextureFormat.RGBA32, false)
