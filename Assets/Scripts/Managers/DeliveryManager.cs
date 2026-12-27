@@ -15,6 +15,9 @@ public class DeliveryManager : MonoBehaviour
     [SerializeField] private RecipeListSO recipeListSO;
 
     private List<RecipeSO> waitingRecipeSOList;
+
+    // One reusable buffer: the spawn tick no longer allocates a list every few seconds.
+    private readonly List<RecipeSO> recipePool = new List<RecipeSO>();
     private float spawnRecipeTimer;
     private float spawnRecipeTimerMax = 4f;
     private int waitingRecipesMax = 3;
@@ -33,6 +36,8 @@ public class DeliveryManager : MonoBehaviour
     {
 
         if (!KitchenGameManager.Instance.IsGamePLaying()) return;
+        // Rearranging the kitchen freezes the shift, so it freezes the order feed as well.
+        if (KitchenGameManager.Instance.IsRearranging) return;
 
         spawnRecipeTimer -= Time.deltaTime;
 
@@ -101,18 +106,18 @@ public class DeliveryManager : MonoBehaviour
 
         int unlockedTier = KitchenProgress.RecipeTier;
 
-        List<RecipeSO> pool = new List<RecipeSO>();
+        recipePool.Clear();
         for (int i = 0; i < recipeListSO.recipeSOList.Count; i++)
         {
             RecipeSO recipe = recipeListSO.recipeSOList[i];
             if (recipe == null) continue;
             if (TierOf(recipe) > unlockedTier) continue;
-            pool.Add(recipe);
+            recipePool.Add(recipe);
         }
 
-        if (pool.Count == 0) return recipeListSO.recipeSOList.Count > 0 ? recipeListSO.recipeSOList[0] : null;
+        if (recipePool.Count == 0) return recipeListSO.recipeSOList.Count > 0 ? recipeListSO.recipeSOList[0] : null;
 
-        return pool[UnityEngine.Random.Range(0, pool.Count)];
+        return recipePool[UnityEngine.Random.Range(0, recipePool.Count)];
     }
 
     /// <summary>A burger gets one tier per extra ingredient: 2 -> 1, 3 -> 2, 4 -> 3, 5+ -> 4.</summary>

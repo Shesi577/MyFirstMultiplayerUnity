@@ -1,4 +1,5 @@
 ﻿using System;
+using System.Collections.Generic;
 using UnityEngine;
 
 /// <summary>
@@ -43,6 +44,15 @@ public static class PlayerCosmetics
     private static readonly Color CapeCrimson = new Color32(176, 48, 58, 255);
     private static readonly Color CapeDark = new Color32(128, 32, 42, 255);
 
+    // Last outfit that was built, so picking a colour does not rebuild every part.
+    private static GameObject appliedPlayer;
+    private static int appliedHat = -1;
+    private static int appliedFace = -1;
+    private static int appliedBody = -1;
+
+    // One material per colour, shared by the chef, the room and every prop.
+    private static readonly Dictionary<int, Material> Materials = new Dictionary<int, Material>();
+
     /// <summary>True for any renderer that belongs to the generated cosmetics.</summary>
     public static bool IsCosmetic(Transform transform)
     {
@@ -59,14 +69,30 @@ public static class PlayerCosmetics
     {
         if (player == null) return;
 
+        int hat = ChefCustomization.GetItem(ChefCustomization.Slot.Hat);
+        int face = ChefCustomization.GetItem(ChefCustomization.Slot.Face);
+        int bodyItem = ChefCustomization.GetItem(ChefCustomization.Slot.Body);
+
+        // Same chef, same outfit: nothing to tear down, which is the common case while the player
+        // only cycles through colours.
+        if (appliedPlayer == player
+            && appliedHat == hat
+            && appliedFace == face
+            && appliedBody == bodyItem
+            && (hat + face + bodyItem == 0 || HasCosmetics(player.transform)))
+        {
+            return;
+        }
+
         Transform head = FindTransform(player.transform, HeadName);
         Transform body = FindTransform(player.transform, BodyName);
 
         Clear(player.transform);
 
-        int hat = ChefCustomization.GetItem(ChefCustomization.Slot.Hat);
-        int face = ChefCustomization.GetItem(ChefCustomization.Slot.Face);
-        int bodyItem = ChefCustomization.GetItem(ChefCustomization.Slot.Body);
+        appliedPlayer = player;
+        appliedHat = hat;
+        appliedFace = face;
+        appliedBody = bodyItem;
 
         if (head != null)
         {
@@ -384,19 +410,46 @@ public static class PlayerCosmetics
 
     public static Material CreateMaterial(Color color)
     {
+        int key = ColorKey(color);
+        if (Materials.TryGetValue(key, out Material cached) && cached != null) return cached;
+
         Shader shader = Shader.Find("Universal Render Pipeline/Lit");
         if (shader == null) shader = Shader.Find("Universal Render Pipeline/Simple Lit");
         if (shader == null) shader = Shader.Find("Standard");
 
         Material material = new Material(shader);
         material.name = "ChefCosmetic";
+        // The room reuses a handful of colours on dozens of parts; instancing batches them.
+        material.enableInstancing = true;
 
         if (material.HasProperty("_BaseColor")) material.SetColor("_BaseColor", color);
         if (material.HasProperty("_Color")) material.SetColor("_Color", color);
         if (material.HasProperty("_Smoothness")) material.SetFloat("_Smoothness", 0.2f);
         if (material.HasProperty("_Glossiness")) material.SetFloat("_Glossiness", 0.2f);
 
+        Materials[key] = material;
         return material;
+    }
+
+    /// <summary>Pack the colour into one int; an exact match is all the cache needs.</summary>
+    private static int ColorKey(Color color)
+    {
+        int r = Mathf.RoundToInt(Mathf.Clamp01(color.r) * 255f);
+        int g = Mathf.RoundToInt(Mathf.Clamp01(color.g) * 255f);
+        int b = Mathf.RoundToInt(Mathf.Clamp01(color.b) * 255f);
+        return (r << 16) | (g << 8) | b;
+    }
+
+    private static bool HasCosmetics(Transform player)
+    {
+        Transform[] all = player.GetComponentsInChildren<Transform>(true);
+        for (int i = 0; i < all.Length; i++)
+        {
+            if (all[i] == null) continue;
+            if (all[i].name.StartsWith(CosmeticRootName, StringComparison.Ordinal)) return true;
+        }
+
+        return false;
     }
 
     private static Transform Container(Transform parent, string label)

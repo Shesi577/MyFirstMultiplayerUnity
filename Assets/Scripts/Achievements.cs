@@ -69,6 +69,9 @@ public static class Achievements
 
     private const string KeyPrefix = "Achievement.";
 
+    // Disk flushes are throttled: a plate bumps three counters at once.
+    private static float lastSaveTime = -10f;
+
     // ------------------------------------------------------------------ reading
 
     public static int TotalCount => All.Length;
@@ -179,7 +182,14 @@ public static class Achievements
         if (clamped == previous) return;
 
         PlayerPrefs.SetInt(KeyPrefix + entry.Id, clamped);
-        PlayerPrefs.Save();
+
+        // Unity flushes PlayerPrefs on quit, so a burst of unlocks needs no disk write per step.
+        float now = Time.unscaledTime;
+        if (now - lastSaveTime >= 1f)
+        {
+            lastSaveTime = now;
+            PlayerPrefs.Save();
+        }
 
         // The event fires on the frame the award fills up, never again on later updates.
         if (previous < entry.Target && clamped >= entry.Target)
