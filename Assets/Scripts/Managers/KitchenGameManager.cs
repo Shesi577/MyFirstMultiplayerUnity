@@ -24,6 +24,7 @@ public class KitchenGameManager : MonoBehaviour
     private float gamePlayingTimerMax = 30f;
     public float gamePlayingTimer;
     private bool isGamePaused = false;
+    private bool rearranging;
 
 
     private void Awake()
@@ -41,6 +42,22 @@ public class KitchenGameManager : MonoBehaviour
     private void Start()
     {
         GameInput.Instance.OnPauseAction += GameInput_Instance_OnPauseAction;
+    }
+
+    /// <summary>True while the counter screen is open and the shift clock is frozen.</summary>
+    public bool IsRearranging => rearranging;
+
+    /// <summary>
+    /// The clock stops while the player rearranges the kitchen, so planning never costs a round.
+    /// Only the shift timer freezes - the world keeps rendering, so dragging stays smooth.
+    /// </summary>
+    public void SetRearranging(bool value)
+    {
+        rearranging = value;
+        if (!value) return;
+
+        // Leaving the panel open into the last second would soft-lock the round.
+        if (gamePlayingTimer < 0.05f) gamePlayingTimer = 0.05f;
     }
 
     private void GameInput_Instance_OnPauseAction(object sender, EventArgs e)
@@ -69,6 +86,9 @@ public class KitchenGameManager : MonoBehaviour
                 }
                 break;
             case State.GamePlaying:
+                // Rearranging does not burn shift time.
+                if (rearranging) break;
+
                 gamePlayingTimer -= Time.deltaTime;
                 if (gamePlayingTimer < 0f)
                 {

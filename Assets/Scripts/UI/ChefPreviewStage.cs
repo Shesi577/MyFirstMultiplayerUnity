@@ -29,6 +29,7 @@ public sealed class ChefPreviewStage : MonoBehaviour
     private static readonly Color EyeInk = new Color32(32, 30, 38, 255);
 
     private Camera stageCamera;
+    private GameObject roomRoot;
     private Transform model;
     private float yaw;
 
@@ -56,9 +57,14 @@ public sealed class ChefPreviewStage : MonoBehaviour
         if (model != null) model.localRotation = Quaternion.Euler(0f, yaw, 0f);
     }
 
+    /// <summary>
+    /// Switches the whole room off instead of only the camera: closed board means no lights to
+    /// evaluate and no renderers to cull, which keeps the menu frame cheap.
+    /// </summary>
     public void SetActive(bool active)
     {
         if (stageCamera != null) stageCamera.enabled = active;
+        if (roomRoot != null && roomRoot.activeSelf != active) roomRoot.SetActive(active);
     }
 
     private void Build()
@@ -83,6 +89,10 @@ public sealed class ChefPreviewStage : MonoBehaviour
         stageCamera.depth = 5f;
         stageCamera.enabled = false;
 
+        roomRoot = new GameObject("LockerRoomGeometry");
+        roomRoot.transform.SetParent(transform, false);
+        roomRoot.layer = StageLayer;
+
         BuildLights();
         BuildRoom();
         BuildModel();
@@ -99,7 +109,7 @@ public sealed class ChefPreviewStage : MonoBehaviour
     private void CreateLight(string name, Vector3 position, float intensity, float range, Color color)
     {
         GameObject holder = new GameObject(name);
-        holder.transform.SetParent(transform, false);
+        holder.transform.SetParent(roomRoot != null ? roomRoot.transform : transform, false);
         holder.transform.localPosition = position;
         holder.layer = StageLayer;
 
@@ -196,7 +206,7 @@ public sealed class ChefPreviewStage : MonoBehaviour
     {
         GameObject part = GameObject.CreatePrimitive(type);
         part.name = name;
-        part.transform.SetParent(transform, false);
+        part.transform.SetParent(roomRoot != null ? roomRoot.transform : transform, false);
         part.transform.localPosition = position;
         part.transform.localScale = scale;
         part.layer = StageLayer;
@@ -210,6 +220,8 @@ public sealed class ChefPreviewStage : MonoBehaviour
             renderer.material = PlayerCosmetics.CreateMaterial(color);
             renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
             renderer.receiveShadows = false;
+            renderer.lightProbeUsage = UnityEngine.Rendering.LightProbeUsage.Off;
+            renderer.reflectionProbeUsage = UnityEngine.Rendering.ReflectionProbeUsage.Off;
         }
     }
 
@@ -231,6 +243,8 @@ public sealed class ChefPreviewStage : MonoBehaviour
             renderer.material = PlayerCosmetics.CreateMaterial(color);
             renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
             renderer.receiveShadows = false;
+            renderer.lightProbeUsage = UnityEngine.Rendering.LightProbeUsage.Off;
+            renderer.reflectionProbeUsage = UnityEngine.Rendering.ReflectionProbeUsage.Off;
         }
 
         return part;

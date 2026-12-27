@@ -86,9 +86,10 @@ public static class ChefCustomization
 
     public static void SaveColor(Color color)
     {
-        PlayerPrefs.SetString(PrefsKey, ColorUtility.ToHtmlStringRGB(color));
-        PlayerPrefs.SetString(LegacyPrefsKey, ColorUtility.ToHtmlStringRGB(color));
-        PlayerPrefs.Save();
+        string html = ColorUtility.ToHtmlStringRGB(color);
+        PlayerPrefs.SetString(PrefsKey, html);
+        PlayerPrefs.SetString(LegacyPrefsKey, html);
+        SaveThrottled();
     }
 
     // ------------------------------------------------------------------ items
@@ -104,6 +105,19 @@ public static class ChefCustomization
     {
         int max = Items[(int)slot].Length - 1;
         PlayerPrefs.SetInt(SlotPrefsKeys[(int)slot], Mathf.Clamp(index, 0, max));
+        SaveThrottled();
+    }
+
+    // The menu can fire one save per click; Unity flushes PlayerPrefs when the game closes anyway,
+    // so writing to disk at most once per second is enough and keeps the clicking smooth.
+    private static float lastSaveTime = -10f;
+
+    private static void SaveThrottled()
+    {
+        float now = Time.unscaledTime;
+        if (now - lastSaveTime < 1f) return;
+
+        lastSaveTime = now;
         PlayerPrefs.Save();
     }
 

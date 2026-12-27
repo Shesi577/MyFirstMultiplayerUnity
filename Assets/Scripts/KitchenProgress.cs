@@ -34,6 +34,12 @@ public static class KitchenProgress
 
     private static int score;
 
+    // Recipe tier is read on every shop refresh; it only changes when the layout does.
+    private static int cachedTier = -1;
+
+    // PlayerPrefs writes to disk are throttled: a shift earns points on every delivery.
+    private static float lastSaveTime = -10f;
+
     // ------------------------------------------------------------------ career
 
     public static int Points => Mathf.Max(0, PlayerPrefs.GetInt(PointsKey, 0));
@@ -66,6 +72,8 @@ public static class KitchenProgress
     {
         get
         {
+            if (cachedTier >= 0) return cachedTier;
+
             List<PlacedCounter> layout = LoadLayout();
             HashSet<string> stations = new HashSet<string>();
 
@@ -78,7 +86,8 @@ public static class KitchenProgress
                 stations.Add(counter.Label);
             }
 
-            return Mathf.Clamp(1 + stations.Count, 1, MaxRecipeTier);
+            cachedTier = Mathf.Clamp(1 + stations.Count, 1, MaxRecipeTier);
+            return cachedTier;
         }
     }
 
@@ -95,6 +104,19 @@ public static class KitchenProgress
     public static void SetPoints(int value)
     {
         PlayerPrefs.SetInt(PointsKey, Mathf.Max(0, value));
+        SaveThrottled();
+    }
+
+    /// <summary>
+    /// Unity already flushes PlayerPrefs when the game closes, so writing to disk on every single
+    /// delivery is wasted work. At most one flush per second keeps the data safe and the frame free.
+    /// </summary>
+    private static void SaveThrottled()
+    {
+        float now = Time.unscaledTime;
+        if (now - lastSaveTime < 1f) return;
+
+        lastSaveTime = now;
         PlayerPrefs.Save();
     }
 
@@ -139,6 +161,7 @@ public static class KitchenProgress
 
         SetPoints(Points + LastRoundBonus);
         PlayerPrefs.SetInt(RoundKey, Round + 1);
+        lastSaveTime = -10f;
         PlayerPrefs.Save();
     }
 
@@ -161,6 +184,7 @@ public static class KitchenProgress
 
         score = 0;
         roundFinished = false;
+        cachedTier = -1;
     }
 
     // ------------------------------------------------------------------ kitchen layout
@@ -200,7 +224,8 @@ public static class KitchenProgress
         if (layout == null || layout.Count == 0)
         {
             PlayerPrefs.DeleteKey(LayoutKey);
-            PlayerPrefs.Save();
+            cachedTier = -1;
+            SaveThrottled();
             return;
         }
 
@@ -219,7 +244,8 @@ public static class KitchenProgress
         }
 
         PlayerPrefs.SetString(LayoutKey, raw);
-        PlayerPrefs.Save();
+        cachedTier = -1;
+        SaveThrottled();
     }
 
     /// <summary>Next free copy number of a label, so two stoves keep their own positions.</summary>

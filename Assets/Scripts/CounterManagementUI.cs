@@ -249,6 +249,8 @@ public class CounterManagementUI : MonoBehaviour
         }
         ownedTextures.Clear();
 
+        if (gameManager != null) gameManager.SetRearranging(false);
+
         SyncKitchenLayoutPositions();
         SaveLayout();
         if (canvasRoot != null) Destroy(canvasRoot);
@@ -532,6 +534,10 @@ public class CounterManagementUI : MonoBehaviour
         panelRoot.SetActive(visible);
         SetHudVisible(true);
 
+        // Rearranging is planning time: the shift clock stops while the window is open.
+        if (gameManager != null) gameManager.SetRearranging(visible);
+        RefreshRoundLabel();
+
         // Darken the kitchen while the window is open.
         if (dimRoot != null) dimRoot.SetActive(visible);
         if (!visible && selectionRoot != null) selectionRoot.SetActive(false);
@@ -565,6 +571,16 @@ public class CounterManagementUI : MonoBehaviour
             counter.transform.position = draggedOrigin;
             Physics.SyncTransforms();
         }
+    }
+
+    private void RefreshRoundLabel()
+    {
+        if (roundLabel == null) return;
+
+        roundLabel.text = "ROUND " + KitchenProgress.Round
+            + "   ·   " + KitchenProgress.Score + " / " + KitchenProgress.Target
+            + "   ·   TIER " + KitchenProgress.RecipeTier
+            + (panelOpen ? "   ·   TIME PAUSED" : string.Empty);
     }
 
     private void SetHudVisible(bool visible)
@@ -959,12 +975,7 @@ public class CounterManagementUI : MonoBehaviour
         if (panelPointsLabel != null) panelPointsLabel.text = pointsText;
         AchievementsTracker.ReportPoints(points);
 
-        if (roundLabel != null)
-        {
-            roundLabel.text = "ROUND " + KitchenProgress.Round
-                + "   ·   " + KitchenProgress.Score + " / " + KitchenProgress.Target
-                + "   ·   TIER " + KitchenProgress.RecipeTier;
-        }
+        RefreshRoundLabel();
 
         if (shopTitleLabel != null)
         {
