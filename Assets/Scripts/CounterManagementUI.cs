@@ -16,6 +16,8 @@ using UnityEngine.UI;
 /// The panel is a floating window: drag its title bar to move it and drag the grip in the
 /// bottom right corner to scale it. The position and the size are remembered in PlayerPrefs,
 /// so the window stays where the player put it and never covers the counters by accident.
+/// Opening the screen tilts the camera into a straight top down view of the kitchen,
+/// closing it flies the camera back to the gameplay angle.
 /// </summary>
 public class CounterManagementUI : MonoBehaviour
 {
@@ -38,6 +40,11 @@ public class CounterManagementUI : MonoBehaviour
     private const float MaxPanelScale = 1.4f;
     private const float ResizeSensitivity = 900f;
     private const float PanelVisibleMargin = 90f;
+    private const float TopViewPadding = 1.15f;
+    private const float CameraTransitionDuration = 0.45f;
+    private const float TopViewMinHeight = 10f;
+    private const float TopViewMaxHeight = 70f;
+    private const float TopViewPlayerRange = 7f;
 
     private const string PanelXKey = "CounterManagement.PanelX";
     private const string PanelYKey = "CounterManagement.PanelY";
@@ -110,6 +117,17 @@ public class CounterManagementUI : MonoBehaviour
     private RectTransform panelRect;
     private float panelScale = 1f;
 
+    private Camera worldCamera;
+    private bool cameraDefaultCaptured;
+    private bool cameraMoving;
+    private float cameraBlend;
+    private Vector3 cameraFromPosition;
+    private Quaternion cameraFromRotation;
+    private Vector3 cameraToPosition;
+    private Quaternion cameraToRotation;
+    private Vector3 cameraDefaultPosition;
+    private Quaternion cameraDefaultRotation;
+
     private GameObject canvasRoot;
     private GameObject hudRoot;
     private GameObject panelRoot;
@@ -152,6 +170,9 @@ public class CounterManagementUI : MonoBehaviour
         player = FindFirstObjectByType<Player>();
         deliveryManager = DeliveryManager.Instance;
         gameManager = KitchenGameManager.Instance;
+
+        worldCamera = Camera.main;
+        CaptureDefaultCamera();
 
         if (deliveryManager != null) deliveryManager.OnDeliverySuccess += DeliveryManager_OnDeliverySuccess;
         if (gameManager != null) gameManager.OnStateChanged += GameManager_OnStateChanged;
@@ -216,6 +237,7 @@ public class CounterManagementUI : MonoBehaviour
 
     private void Update()
     {
+        UpdateCameraMove();
         UpdateStatusLabel();
         ApplyPendingSelection();
 
@@ -342,7 +364,15 @@ public class CounterManagementUI : MonoBehaviour
 
         if (player != null) player.SelectCounter(visible ? selected : null);
 
-        if (visible) RefreshInterface();
+        if (visible)
+        {
+            RefreshInterface();
+            EnterTopView();
+        }
+        else
+        {
+            ExitTopView();
+        }
     }
 
     private void SetHudVisible(bool visible)
@@ -487,6 +517,9 @@ public class CounterManagementUI : MonoBehaviour
             pendingSelection = purchased;
             pendingSelectionFrame = Time.frameCount + 2;
         }
+
+        // Keep the freshly bought counter inside the top down view.
+        if (panelOpen) EnterTopView();
     }
 
     private bool TryFindFreeSpot(ShopItem item, out Vector3 spot)
@@ -873,6 +906,170 @@ public class CounterManagementUI : MonoBehaviour
         AddImage(gripIcon, triangleSprite, Image.Type.Simple, false);
 
         LoadLayout();
+    }
+
+    // ================================================================== camera framing
+
+    private void CaptureDefaultCamera()
+    {
+        if (worldCamera == null || cameraDefaultCaptured) return;
+
+        cameraDefaultPosition = worldCamera.transform.position;
+        cameraDefaultRotation = worldCamera.transform.rotation;
+        cameraDefaultCaptured = true;
+    }
+
+    /// <summary>Flies the camera to a straight top down view of the kitchen.</summary>
+    private void EnterTopView()
+    {
+        if (worldCamera == null) worldCamera = Camera.main;
+        if (worldCamera == null) return;
+
+        CaptureDefaultCamera();
+
+        float tanHalf = Mathf.Tan(worldCamera.fieldOfView * 0.5f * Mathf.Deg2Rad);
+        if (tanHalf <= 0.001f) return;
+
+        float aspect = Mathf.Max(0.5f, worldCamera.aspect);
+
+        Bounds bounds;
+        if (!TryGetKitchenBounds(out bounds))
+        {
+            bounds = new Bounds(new Vector3(3.2f, 0f, -5.4f), new Vector3(11f, 1f, 12f));
+        }
+
+        float halfDepth = Mathf.Max(2f, bounds.extents.z) * TopViewPadding;
+        float halfWidth = Mathf.Max(2f, bounds.extents.x) * TopViewPadding;
+        float height = Mathf.Max(halfDepth / tanHalf, halfWidth / (tanHalf * aspect));
+        height = Mathf.Clamp(height, TopViewMinHeight, TopViewMaxHeight);
+
+        // Push the kitchen to the free part of the screen so the window does not hide it.
+        float horizontalShift = ComputeFreeAreaShift(height, tanHalf);
+        Vector3 target = new Vector3(bounds.center.x - horizontalShift, height, bounds.center.z);
+
+        StartCameraMove(target, Quaternion.Euler(90f, 0f, 0f));
+    }
+
+    private void ExitTopView()
+    {
+        if (worldCamera == null || !cameraDefaultCaptured) return;
+
+        Transform cameraTransform = worldCamera.transform;
+        if (Vector3.SqrMagnitude(cameraTransform.position - cameraDefaultPosition) < 0.0001f &&
+            Quaternion.Angle(cameraTransform.rotation, cameraDefaultRotation) < 0.1f)
+        {
+            return;
+        }
+
+        StartCameraMove(cameraDefaultPosition, cameraDefaultRotation);
+    }
+
+    /// <summary>Bounding box of every counter in the kitchen, plus the player when close by.</summary>
+    private bool TryGetKitchenBounds(out Bounds bounds)
+    {
+        bounds = new Bounds(Vector3.zero, Vector3.zero);
+        bool hasBounds = false;
+
+        for (int i = 0; i < countersInKitchen.Count; i++)
+        {
+            BaseCounter counter = countersInKitchen[i];
+            if (counter == null) continue;
+
+            Renderer[] renderers = counter.GetComponentsInChildren<Renderer>();
+            for (int r = 0; r < renderers.Length; r++)
+            {
+                Renderer renderer = renderers[r];
+                if (renderer == null || !renderer.enabled) continue;
+
+                if (!hasBounds)
+                {
+                    bounds = renderer.bounds;
+                    hasBounds = true;
+                }
+                else
+                {
+                    bounds.Encapsulate(renderer.bounds);
+                }
+            }
+        }
+
+        if (!hasBounds) return false;
+
+        if (player != null)
+        {
+            Vector3 playerPosition = player.transform.position;
+            float horizontalDistance = Vector2.Distance(
+                new Vector2(playerPosition.x, playerPosition.z),
+                new Vector2(bounds.center.x, bounds.center.z));
+
+            if (horizontalDistance <= Mathf.Max(bounds.extents.x, bounds.extents.z) + TopViewPlayerRange)
+            {
+                bounds.Encapsulate(new Vector3(playerPosition.x, 0f, playerPosition.z));
+            }
+        }
+
+        return true;
+    }
+
+    /// <summary>
+    /// World space shift that moves the kitchen away from the window, so the counters appear
+    /// in the free part of the screen instead of behind the panel.
+    /// </summary>
+    private float ComputeFreeAreaShift(float height, float tanHalf)
+    {
+        RectTransform canvasRect = canvas != null ? canvas.transform as RectTransform : null;
+        if (canvasRect == null || panelRect == null) return 0f;
+
+        float canvasWidth = canvasRect.rect.width;
+        if (canvasWidth < 10f) return 0f;
+
+        float panelLeft = Mathf.Clamp(panelRect.anchoredPosition.x, 0f, canvasWidth);
+        float panelRight = Mathf.Clamp(panelLeft + PanelWidth * panelScale, 0f, canvasWidth);
+        float covered = panelRight - panelLeft;
+        if (covered <= 0f || covered >= canvasWidth * 0.75f) return 0f;
+
+        bool windowOnLeft = (panelLeft + covered * 0.5f) < canvasWidth * 0.5f;
+        float freeCenter = windowOnLeft ? (panelRight + canvasWidth) * 0.5f : panelLeft * 0.5f;
+
+        float offsetUnits = Mathf.Clamp(freeCenter - canvasWidth * 0.5f, -canvasWidth * 0.3f, canvasWidth * 0.3f);
+        if (Mathf.Abs(offsetUnits) < 1f) return 0f;
+
+        float aspect = Mathf.Max(0.5f, worldCamera != null ? worldCamera.aspect : 16f / 9f);
+        float worldPerUnit = (2f * height * tanHalf * aspect) / canvasWidth;
+        return offsetUnits * worldPerUnit;
+    }
+
+    private void StartCameraMove(Vector3 position, Quaternion rotation)
+    {
+        if (worldCamera == null) return;
+
+        cameraFromPosition = worldCamera.transform.position;
+        cameraFromRotation = worldCamera.transform.rotation;
+        cameraToPosition = position;
+        cameraToRotation = rotation;
+        cameraBlend = 0f;
+        cameraMoving = true;
+    }
+
+    private void UpdateCameraMove()
+    {
+        if (!cameraMoving) return;
+
+        if (worldCamera == null)
+        {
+            cameraMoving = false;
+            return;
+        }
+
+        // Unscaled time: the transition has to finish even when the game is paused or over.
+        cameraBlend = Mathf.Min(1f, cameraBlend + Time.unscaledDeltaTime / CameraTransitionDuration);
+        float eased = cameraBlend * cameraBlend * (3f - 2f * cameraBlend);
+
+        Transform cameraTransform = worldCamera.transform;
+        cameraTransform.position = Vector3.Lerp(cameraFromPosition, cameraToPosition, eased);
+        cameraTransform.rotation = Quaternion.Slerp(cameraFromRotation, cameraToRotation, eased);
+
+        if (cameraBlend >= 1f) cameraMoving = false;
     }
 
     // ================================================================== window layout
