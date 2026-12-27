@@ -217,6 +217,7 @@ public static class PlayerCosmetics
         GameObject part = GameObject.CreatePrimitive(type);
         part.name = name;
         part.transform.SetParent(parent, false);
+        part.layer = parent.gameObject.layer;
         part.transform.localPosition = position;
         part.transform.localEulerAngles = eulerAngles;
         part.transform.localScale = scale;
@@ -235,7 +236,7 @@ public static class PlayerCosmetics
         return part;
     }
 
-    private static Material CreateMaterial(Color color)
+    public static Material CreateMaterial(Color color)
     {
         Shader shader = Shader.Find("Universal Render Pipeline/Lit");
         if (shader == null) shader = Shader.Find("Universal Render Pipeline/Simple Lit");
@@ -256,6 +257,8 @@ public static class PlayerCosmetics
     {
         GameObject container = new GameObject(CosmeticRootName + "_" + label);
         container.transform.SetParent(parent, false);
+        // Same layer as the anchor, so a preview camera can pick the gear up as well.
+        container.layer = parent.gameObject.layer;
         return container.transform;
     }
 
