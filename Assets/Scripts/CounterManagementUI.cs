@@ -399,6 +399,12 @@ public class CounterManagementUI : MonoBehaviour
     {
         if (draggedCounter == null) return;
 
+        // A tap without movement is not a rearrange, only a real drag counts for the award.
+        if ((draggedCounter.transform.position - draggedOrigin).sqrMagnitude > 0.0025f)
+        {
+            AchievementsTracker.ReportMove();
+        }
+
         draggedCounter = null;
 
         Physics.SyncTransforms();
@@ -648,6 +654,7 @@ public class CounterManagementUI : MonoBehaviour
         counter.SetActive(true);
 
         points -= item.Definition.Price;
+        AchievementsTracker.ReportPurchase();
         SetStatus(string.Empty, false);
         RefreshCounterList();
         RefreshInterface();
@@ -821,6 +828,7 @@ public class CounterManagementUI : MonoBehaviour
         string pointsText = points.ToString();
         if (hudPointsLabel != null) hudPointsLabel.text = pointsText;
         if (panelPointsLabel != null) panelPointsLabel.text = pointsText;
+        AchievementsTracker.ReportPoints(points);
         if (selectedLabel != null) selectedLabel.text = selected != null ? LabelFor(selected) : "-";
 
         for (int i = 0; i < shopItems.Count; i++)
